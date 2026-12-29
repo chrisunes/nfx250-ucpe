@@ -26,6 +26,16 @@ Nothing here is copied from vendor firmware or software.
   triggers a board reset) and the TCO watchdog stopped. Native boot avoids all of this.
 - **Watchdog**: the iTCO watchdog may be armed by firmware; the underlay feeds it (`watchdog -T 60 -t 10`).
 - Busybox on the underlay has no `pkill`, `nohup` or `ip link add type vlan`: use `kill`, `setsid`, `vconfig`.
+- **Boot order (T07, read only, efivarfs mounted `ro`)**: the firmware has four load options, `Boot0000`
+  `HDD00.1` and `Boot0003` `HDD00.8` (two entries on the internal SSD), `Boot0001` `ETH00` (PXE on the mgmt
+  port; its name carries the unit's MAC, which Linux does not see on the I210) and `Boot0002` `USB00`.
+  `BootOrder` is already `0002 0000 0003 0001` (USB first) and `BootCurrent` is `0002` after picking USB00
+  by hand, yet a boot without a pick does not take the stick: the firmware does not follow `BootOrder` in its
+  default Juniper boot mode. Vendor variables next to the standard ones: `BootType` (one byte, `02` here),
+  `JnprBootNext` (2 bytes, `0000`), `JSetup` (8 bytes, zero), plus `RestoreFactoryDefault`, `CustomSecurity`.
+  The likely switch is the setup option **Juniper Boot Mode → UEFI Boot Order** (see secure-boot-unlock.md,
+  step 7); which `BootType` value it stores is not known yet. Standard `BootNext` would only cover reboots
+  the underlay starts itself, not a power cycle, and the Juniper mode may ignore it.
 - busybox init: the console shell must be bound to the tty (`ttyS0::respawn:/bin/cttyhack /bin/sh -l`);
   `::respawn:-/bin/sh` on `/dev/console` dies at once and the console accepts no input.
 
