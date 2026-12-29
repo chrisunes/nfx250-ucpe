@@ -100,13 +100,22 @@ JAIL="-sandbox on,obsolete=deny,resourcecontrol=deny -run-with user=${VM_UID:-90
 rm -f /run/vyos-mon.in /run/vyos-mon.out; mkfifo -m 600 /run/vyos-mon.in /run/vyos-mon.out
 . /opt/vm/vm-conf.sh   # vCPUs, topology and RAM from /cfg/vm.conf or the host defaults (T48)
 HW=$(vm_qemu_args); log "guest hardware: $HW"
-$LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu host $HW \
+# own cgroup (T104): guest RAM + 1 GiB for QEMU itself, at most 512 tasks; and own mount, IPC and UTS
+# namespaces. No PID namespace: with -daemonize its init would exit and take QEMU with it.
+CG=/sys/fs/cgroup; grep -q " $CG cgroup2 " /proc/mounts || mount -t cgroup2 none $CG
+for c in memory pids; do echo +$c > $CG/cgroup.subtree_control; done 2>/dev/null; mkdir -p $CG/vm
+if [ -e $CG/vm/memory.max ] && [ -e $CG/vm/pids.max ]; then
+  echo $(( (${HW##*-m } + 1024) * 1048576 )) > $CG/vm/memory.max; echo 512 > $CG/vm/pids.max
+else log "cgroup memory/pids controllers missing: guest runs without limits"; fi
+echo $$ > $CG/vm/cgroup.procs   # this shell, so QEMU starts inside; it moves back once QEMU has started
+unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu host $HW \
   $JAIL -nodefaults -no-user-config -display none -L $Q/share -boot order=cd,menu=off \
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial pty \
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
   $NET -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
-  || { log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
+  || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
+echo $$ > $CG/cgroup.procs
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
 # echoing pty would feed the guest's own output back to it as input.
 i=0; PTS=""; while [ -z "$PTS" ] && [ $i -lt 50 ]; do   # QEMU may print it just after daemonizing
