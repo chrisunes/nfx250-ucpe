@@ -69,7 +69,7 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 | T43 | Admin menu + password (no default, strong hash, delay on failure) | R18, R22 | TODO | — |
 | T44 | First-boot setup mode | R19 | TODO | — |
 | T45 | Test OPNsense/pfSense and RouterOS CHR guests | R13 | TODO | each sees 14 NICs |
-| T46 | Start the installed guest at boot once the ports are up (R19), opt-out `nfx.vm=off` | R19 | DONE | `vm-up.sh auto` at the end of `vf-up.sh` (VF datapath) and `switch-up.sh` (bridge datapath); starts only when the guest disk holds an installed system (> 64 MB), never the bare installer. `vm-down.sh` now repeats the ACPI button every 15 s (a booting guest misses it). Box 2026-12-29 (RAM): auto with installed disk → VM up; with the disk moved aside → "no installed guest", nothing started; stop during guest boot → clean power-off after 34 s. Image with it on the stick (dev `BOOTX64.EFI` 44 373 504 B); a real boot with autostart not yet seen |
+| T46 | Start the installed guest at boot once the ports are up (R19), opt-out `nfx.vm=off` | R19 | DONE | `vm-up.sh auto` at the end of `vf-up.sh` (VF datapath) and `switch-up.sh` (bridge datapath); starts only when the guest disk holds an installed system (> 64 MB), never the bare installer. `vm-down.sh` now repeats the ACPI button every 15 s (a booting guest misses it). Box 2026-12-29 (RAM): auto with installed disk → VM up; with the disk moved aside → "no installed guest", nothing started; stop during guest boot → clean power-off after 34 s. Image with it on the stick (dev `BOOTX64.EFI` 44 373 504 B); real reboot: VM up by itself (pid 425, started at boot by `vf-up.sh`), `nfx-vyos login:` on the console 3 min after power-on, nothing typed |
 
 ## Phase 5 — Port-status agent (P5)
 
