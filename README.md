@@ -111,6 +111,7 @@ Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordi
 | `docs/TASKS.md` | backlog, one task at a time |
 | `docs/hardware-notes.md` | everything learned about the hardware |
 | `docs/secure-boot-unlock.md` | how to make the box boot your own OS (reversible) |
+| `docs/secure-boot-owner-keys.md` | optional: your own Secure Boot keys, so only images you signed boot |
 | `docs/dev-workflow.md` | working on a real box: console bridge, access, image updates, safe actions |
 | `docs/ssd-install.md` | installing on the internal SSD, updating it, and going back |
 | `docs/hardening.md` | security checklist: each requirement, its state and evidence |
