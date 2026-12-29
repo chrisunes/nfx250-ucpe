@@ -14,9 +14,10 @@ SCAN=$(devmem $(printf 0x%x $((B + 0x1103c))) 32); V=$(devmem $(printf 0x%x $((B
 [ $(( SCAN & 0x3ffc )) = $((0x3ffc)) ] || { echo "switch link scan not running: no port status"; exit 0; }
 echo
 printf '  %-10s %-5s %-6s %s\n' Port Link Speed "Guest NIC"
-i=0; while [ $i -lt 14 ]; do
-  if [ $i -lt 12 ]; then p=ge-0/0/$i; b=$((i+2)); sp=auto; [ $i -ge 10 ] && sp=1G; else p=xe-0/0/$i; b=$((i == 12 ? 26 : 28)); sp=10G; fi
+[ -s /run/ports.map ] || { echo "no port map yet (switch not up)"; exit 0; }
+i=0; while read p sdk bcm b stag up vf; do   # the port map (T21), in guest NIC order
+  case $p in xe-*) sp=10G;; ge-0/0/1[01]) sp=1G;; *) sp=auto;; esac
   if [ $(( (V >> b) & 1 )) = 1 ]; then l=up; else l=down; sp=-; fi
   printf '  %-10s %-5s %-6s eth%d\n' $p $l $sp $i; i=$((i+1))
-done
+done < /run/ports.map
 echo; echo "Optics (SFF-8472, read-only):"; /opt/menu/optics.sh

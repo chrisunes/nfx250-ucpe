@@ -41,7 +41,7 @@ vmhw() {
 
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -52,6 +52,7 @@ admin_menu() {
       5) setpw ;;
       6) printf 'Reboot now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; reboot; } ;;
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
+      9) /opt/menu/discover.sh ;;
       8) echo "Recovery root shell; 'exit' returns to the menu."; ( trap - INT QUIT TSTP; cd /root; exec /bin/sh -l ) ;;
       b|B|"") return ;;
       *) echo "unknown choice: $c" ;;

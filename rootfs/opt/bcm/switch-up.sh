@@ -14,6 +14,8 @@ maj() { awk -v n=$1 '$2==n {print $1}' /proc/devices; }
 # bcm.user reads config.bcm and rc.soc from its working dir; further commands go into cmd.in, output into
 # live.log, until sdk-detach.sh ends it once the switch is programmed (T54; nfx.sdk=keep keeps it running).
 W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; : > $W/live.log; cd $W
+# the per-port VLAN setup comes from the port map (T21); a copy of the map in use stays in /run/ports.map
+. /opt/bcm/portmap.sh; pm_vlans_soc > $W/vlans.soc; pm_lines > /run/ports.map; log "port map: $PM_FILE"
 setsid sh -c 'tail -F /run/bcm/cmd.in | /opt/bcm/bcm.user' >> $W/live.log 2>&1 &
 i=0; while ! grep -q NFX_SWITCH_READY $W/live.log 2>/dev/null; do
   i=$((i+1)); [ $i -gt 120 ] && { log "rc.soc did not finish in 120 s, see $W/live.log"; exit 1; }; sleep 1; done
@@ -30,8 +32,10 @@ UMTU=${UMTU:-9600}
 for u in $U1 $U2; do ip link set $u mtu 9710 2>/dev/null || ip link set $u mtu $UMTU; ip link set $u up; done
 # nfx.datapath=vf: one SR-IOV VF per front port for the guest, no VLAN interfaces on the host (T31)
 if grep -q nfx.datapath=vf /proc/cmdline; then exec /opt/vf/vf-up.sh; fi
-for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip link set $U1.$v mtu $UMTU up; done
-for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v mtu $UMTU up; done
+while read label sdk bcm bit stag up vf; do
+  if [ $up = A ]; then u=$U1; else u=$U2; fi
+  vconfig add $u $stag >/dev/null && ip link set $u.$stag mtu $UMTU up
+done < /run/ports.map
 sleep 5
 log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/carrier) (1 = 10G link up); 14 VLAN interfaces made"
 /opt/bcm/sdk-detach.sh     # the SDK hands the chip to the hardware and exits (T54)

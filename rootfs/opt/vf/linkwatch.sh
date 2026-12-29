@@ -7,8 +7,8 @@
 IP=/opt/vf/ip
 log() { echo "nfx-link: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); R=$(printf 0x%x $((B + 0x11018)))
-# bit in the link bitmap per front port: ge-0/0/N -> N+2; the SFP+ ports as the CMIC scan map has them
-bit() { case $1 in ge-0/0/*) echo $(( ${1#ge-0/0/} + 2 ));; xe-0/0/12) echo 26;; xe-0/0/13) echo 28;; esac; }
+# bit in the link bitmap per front port: the port map's linkbit column (T21)
+bit() { awk -v l=$1 '$1 == l {print $4}' /run/ports.map; }
 PORTS=""; while read i name stag dev vf pci mac; do PORTS="$PORTS $name:$(bit $name):$dev:$vf"; done < /run/nfx-ports
 mkdir -p /run/linkwatch
 while :; do

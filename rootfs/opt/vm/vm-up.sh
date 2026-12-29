@@ -53,10 +53,9 @@ else
 nic() { for n in /sys/class/net/*; do [ "$(basename $(readlink -f $n/device 2>/dev/null) 2>/dev/null)" = "$1" ] && basename $n; done; }
 U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
 UMTU=${UMTU:-9600}   # underlay MTU, same as switch-up.sh; the guest may use anything up to this
-VLANS="513 512 613 612 713 712 813 812 913 912 1013 1012 1113 1112"   # front port order ge-0/0/0 .. xe-0/0/13
 i=0
-for v in $VLANS; do
-  if [ $((i % 2)) = 0 ]; then up=$U1; else up=$U2; fi
+while read label sdk bcm bit v pf vf; do   # the port map (T21), in guest NIC order
+  if [ $pf = A ]; then up=$U1; else up=$U2; fi
   [ -e /sys/class/net/$up.$v ] || { log "missing $up.$v (switch not up?)"; exit 1; }
   br=brp$i; tap=vp$i
   [ -e /sys/class/net/$br ] || brctl addbr $br
@@ -73,7 +72,7 @@ for v in $VLANS; do
   ip link set $up.$v up; ip link set $tap up; ip link set $br up
   NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((3+i)))"
   i=$((i+1))
-done
+done < /run/ports.map
 fi
 # guest eth0 on the mgmt LAN: tap vmgmt in the bridge "mgmt" with the I210 (made by /init, T55)
 [ -e /sys/class/net/vmgmt ] || tunctl -t vmgmt >/dev/null

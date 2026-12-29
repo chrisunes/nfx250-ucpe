@@ -7,7 +7,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
 cd "$NFX_BUILD/linux-$LINUX_VERSION"
-# ixgbe.underlay_tpid must match "dtag tpid xe2,xe3" in rootfs/opt/bcm/vlans.soc (T35)
+# ixgbe.underlay_tpid must match "dtag tpid xe2,xe3" in the VLAN setup made by rootfs/opt/bcm/portmap.sh (T35)
 CMD="console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10 ixgbe.underlay_tpid=0x9100"
 [ -n "${NFX_DEV_MGMT:-}" ] && CMD="$CMD nfx.dev.mgmt=$NFX_DEV_MGMT"
 # release images (no NFX_DEV_SSH_PUBKEY): no kernel messages on the console above errors (R17a, T49)

@@ -14,21 +14,9 @@ PA=0000:03:00.0; PB=0000:03:00.1; UA=$(nic $PA); UB=$(nic $PB)
 [ -n "$UA" ] && [ -n "$UB" ] && [ -x $IP ] || { log "X552 ports or $IP missing"; exit 1; }
 [ "$(cat /sys/bus/pci/devices/$PA/sriov_numvfs)" = 0 ] || { log "VFs exist already"; exit 1; }
 
-# front port -> S-tag, PF, VF index (same map as rootfs/opt/bcm/vlans.soc)
-MAP="ge-0/0/0 513 A 0
-ge-0/0/1 512 B 0
-ge-0/0/2 613 A 1
-ge-0/0/3 612 B 1
-ge-0/0/4 713 A 2
-ge-0/0/5 712 B 2
-ge-0/0/6 813 A 3
-ge-0/0/7 812 B 3
-ge-0/0/8 913 A 4
-ge-0/0/9 912 B 4
-ge-0/0/10 1013 A 5
-ge-0/0/11 1012 B 5
-xe-0/0/12 1113 A 6
-xe-0/0/13 1112 B 6"
+# front port -> S-tag, PF, VF index: from the port map (T21, /run/ports.map written by switch-up.sh)
+MAP=$(awk '{print $1, $5, $6, $7}' /run/ports.map)
+[ $(echo "$MAP" | wc -l) = 14 ] || { log "no port map in /run/ports.map"; exit 1; }
 
 echo 1 > /sys/module/ixgbe/parameters/underlay_mac_vlan
 for d in $PA $PB; do

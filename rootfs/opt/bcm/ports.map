@@ -1,0 +1,28 @@
+# Front-port map of the NFX250 LS1 (R4, T21): the one place that ties a front port to the switch and the host.
+# Read by switch-up.sh (generates the switch VLAN setup, vlans.soc), vf-up.sh, vm-up.sh, linkwatch.sh and the
+# port view. A copy in /cfg/ports.map, if present and complete, takes precedence (e.g. after port discovery).
+# Lines are in guest NIC order: the n-th line is the guest's eth<n-1>.
+#
+#   label      front port name on the case
+#   sdk        OpenBCM port name                 (found by cabling each port, see hardware-notes.md)
+#   bcm        OpenBCM port number               (MAC_BASED_VID setting per port)
+#   linkbit    bit in the CMIC link bitmap (BAR2 + 0x11018) that follows the port's link
+#   stag       private outer VLAN (S-tag) of the port on its uplink
+#   uplink     A = X552 PF 0000:03:00.0 (switch port xe2), B = 0000:03:00.1 (xe3)
+#   vf         VF index on that PF (VF datapath)
+#
+# label     sdk   bcm linkbit stag uplink vf
+ge-0/0/0    ge0    2    2     513   A     0
+ge-0/0/1    ge1    3    3     512   B     0
+ge-0/0/2    ge2    4    4     613   A     1
+ge-0/0/3    ge3    5    5     612   B     1
+ge-0/0/4    ge4    6    6     713   A     2
+ge-0/0/5    ge5    7    7     712   B     2
+ge-0/0/6    ge6    8    8     813   A     3
+ge-0/0/7    ge7    9    9     812   B     3
+ge-0/0/8    ge8   10   10     913   A     4
+ge-0/0/9    ge9   11   11     912   B     4
+ge-0/0/10   ge10  12   12    1013   A     5
+ge-0/0/11   ge11  13   13    1012   B     5
+xe-0/0/12   xe0   26   26    1113   A     6
+xe-0/0/13   xe1   27   28    1112   B     6

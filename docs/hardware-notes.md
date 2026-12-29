@@ -251,7 +251,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   interfaces (bridge path) stop working while 0x9100 is set on that PF; ixgbe programs both registers
   itself, so the setting must come from a small ixgbe patch, not a register poke.
 - **In the image since T35**: `ixgbe.underlay_tpid=0x9100` (kernel patch `build/kernel/patches/0001`, applied
-  in `ixgbe_configure_tx`, so it survives PF resets) and `dtag tpid xe2,xe3 0x9100` in `vlans.soc`. The PF's
+  in `ixgbe_configure_tx`, so it survives PF resets) and `dtag tpid xe2,xe3 0x9100` in the generated `vlans.soc` (`portmap.sh`). The PF's
   own `<uplink>.<S-tag>` 8021q interfaces keep working: with hardware VLAN offload the NIC inserts and strips
   the 0x9100 tag for them too.
 - **Guest VLAN sub-interfaces on a VF do not work** (e.g. VyOS `vif 100`): ixgbevf has VLAN filter/RX/TX
@@ -269,7 +269,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   sends C-tag 100 byte-identical and receives C-tag 100 frames untagged on the sub-interface.
   - `VLAN_MAC` entries are global. On a front port a frame with a VF's source MAC (here: the loop cable)
     is put on that VF's S-VLAN and **loops forever** (seen: ~70 kpps on ge2/ge3 until `vlan mac clear`).
-    `vlans.soc` therefore sets `PORT.MAC_BASED_VID_ENABLE=0` on all front ports; only xe2/xe3 use it.
+    The generated `vlans.soc` therefore sets `PORT.MAC_BASED_VID_ENABLE=0` on all front ports; only xe2/xe3 use it.
   - The S-VLAN follows the VF MAC: the guest must keep the MAC the underlay assigned. `trust on` (needed
     for VF promisc/allmulti) also lets the guest change it, which would break the mapping.
   - In this mode the PF's own `<uplink>.<S-tag>` interfaces cannot send (their tags go out as 0x8100 and
