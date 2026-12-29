@@ -53,7 +53,7 @@ On Ubuntu (WSL works):
 
 ```sh
 sudo apt install build-essential bc flex bison libelf-dev libssl-dev git wget cpio busybox-static \
-  meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign
+  meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign gpgv
 build/build.sh                      # -> ~/nfx-build/BOOTX64.EFI, then a QEMU boot test
 ```
 

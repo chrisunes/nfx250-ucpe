@@ -4,13 +4,10 @@
 #                                 (Module.symvers is needed by the OpenBCM BDE modules)
 # The final bzImage (with embedded initramfs) is built by build/image/build-efi.sh.
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
-V=$LINUX_VERSION; mkdir -p "$NFX_BUILD"; cd "$NFX_BUILD"
-if [ ! -f linux-$V.tar.xz ]; then
-  wget -q https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$V.tar.xz
-fi
-wget -q -O sha256sums.asc https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
-grep " linux-$V.tar.xz\$" sha256sums.asc | sha256sum -c -
+HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"; . "$HERE/../verify.sh"
+V=$LINUX_VERSION; mkdir -p "$NFX_BUILD"; cd "$NFX_BUILD"; KU=https://cdn.kernel.org/pub/linux/kernel/v6.x
+[ -f linux-$V.tar.xz ] || wget -q $KU/linux-$V.tar.xz
+verify_sha256_signed linux-$V.tar.xz $KU/sha256sums.asc kernelorg-autosigner
 # our kernel patches, applied in order to a pristine tree; the stamp records which set the tree carries
 STAMP=$(cat "$HERE"/patches/*.patch | sha256sum | cut -d' ' -f1)
 if [ ! -d linux-$V ] || [ "$(cat linux-$V/.nfx-patches 2>/dev/null)" != "$STAMP" ]; then
