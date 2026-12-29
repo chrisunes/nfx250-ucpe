@@ -3,7 +3,8 @@
 #   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh) or else a virtio NIC on a host bridge.
 #   VyOS eth0 = mgmt (host side vmgmt 192.168.200.1/24), eth1..eth12 = ge-0/0/0..11, eth13/eth14 = xe-0/0/12/13
 #   Disk and ISO live on the boot stick in /vyos (FAT32). The internal Junos disk is never touched.
-#   Console: telnet 127.0.0.1 5555 on the host.   Stop: echo quit | nc local socket, or kill $(cat /run/vyos.pid)
+#   Console: `stty raw -echo; nc 127.0.0.1 5555; stty sane` on the host (telnet sends CR NUL, which VyOS
+#   prompts read as an extra empty answer). QEMU monitor on 127.0.0.1:5556. Stop cleanly: /opt/vm/vm-down.sh
 log() { echo "nfx-vm: $*" > /dev/console; echo "nfx-vm: $*"; }
 Q=${Q:-/opt/qemu}
 LD="$Q/lib/ld-linux-x86-64.so.2 --library-path $Q/lib"
@@ -71,7 +72,7 @@ $LD $Q/bin/qemu-system-x86_64 -name vyos -machine q35,accel=kvm -cpu host -smp 4
   -nodefaults -display none -L $Q/share -boot order=cd,menu=off \
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial telnet:127.0.0.1:5555,server=on,wait=off \
-  -monitor unix:/run/vyos-mon.sock,server=on,wait=off \
+  -monitor telnet:127.0.0.1:5556,server=on,wait=off,nodelay=on \
   $NET -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log \
   && log "VyOS VM started (pid $(cat /run/vyos.pid)), console: telnet 127.0.0.1 5555" \
   || { log "QEMU failed, see /run/vyos-qemu.log"; exit 1; }

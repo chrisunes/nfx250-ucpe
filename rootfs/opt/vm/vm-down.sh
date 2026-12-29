@@ -1,0 +1,11 @@
+#!/bin/sh
+# vm-down.sh [seconds]: shut the guest down cleanly (ACPI power button through the QEMU monitor), wait for
+# QEMU to exit, and kill it only if the guest has not powered off after <seconds> (default 120).
+log() { echo "nfx-vm: $*" > /dev/console; echo "nfx-vm: $*"; }
+[ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null || { log "VM not running"; exit 0; }
+P=$(cat /run/vyos.pid); T=${1:-120}
+( printf 'system_powerdown\n'; sleep 1 ) | nc 127.0.0.1 5556 >/dev/null 2>&1
+i=0; while kill -0 $P 2>/dev/null; do
+  i=$((i+1)); [ $i -ge $T ] && { kill $P; sleep 2; log "guest did not power off in ${T}s, QEMU killed"; exit 1; }
+  sleep 1; done
+log "VM powered off after ${i}s"
