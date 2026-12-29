@@ -2,6 +2,7 @@
 # optics.sh: read-only SFP / SFP+ identity and DOM (SFF-8472) of the optical front ports (R10b, T51).
 #   optics.sh            table: vendor, part number, serial, wavelength, temperature, Vcc, Tx bias, Tx/Rx power
 #   optics.sh raw <port> hex dump of the module's A0h and A2h pages, e.g. optics.sh raw ge-0/0/10
+#   optics.sh speed <port>  10G or 1G (1000BASE-X) or 1GT (1000BASE-T, SGMII) from the module, 10G if none (T105)
 #   optics.sh feed       one line per page and module, "a0|a2 <port> <hex bytes>", for the guest feed (T53)
 # The cages hang off the host SMBus (i2c-0) behind the mux at 0x70 (hardware-notes.md): channel 2 = ge-0/0/10,
 # 3 = ge-0/0/11, 4 = xe-0/0/12, 5 = xe-0/0/13. The only write is the mux channel select, put back to 0x00
@@ -45,7 +46,17 @@ table() {
   done
 }
 
+# SFF-8472 A0h: byte 3 high nibble = 10G Ethernet codes, byte 6 = 1G codes (bit 3 1000BASE-T, bits 0-2 SX/LX/CX),
+# byte 8 bits 2/3 = passive/active copper (DAC, 10G), byte 12 = nominal rate in 100 Mb/s
+speed() { module "$1" || { echo 10G; return; }
+  e10=$(( $(b 3 "$A0") & 0xf0 )); e1=$(b 6 "$A0"); cu=$(( $(b 8 "$A0") & 12 )); br=$(b 12 "$A0")
+  if [ $e10 != 0 ] || [ $cu != 0 ]; then echo 10G
+  elif [ $(( e1 & 8 )) != 0 ]; then echo 1GT
+  elif [ $(( e1 & 7 )) != 0 ] || { [ $br -ge 10 ] && [ $br -le 30 ]; }; then echo 1G
+  else echo 10G; fi; }
+
 case ${1:-} in
+  speed) speed "${2:-}";;
   raw) module "${2:-}" || { echo "optics: no module or unknown port: ${2:-} (ge-0/0/10, ge-0/0/11, xe-0/0/12, xe-0/0/13)"; exit 1; }
        echo "A0h:"; echo $A0 | awk '{for (i = 1; i <= NF; i++) printf "%02x%s", $i, (i % 16) ? " " : "\n"}'
        echo "A2h:"; echo $A2 | awk '{for (i = 1; i <= NF; i++) printf "%02x%s", $i, (i % 16) ? " " : "\n"}'; echo;;

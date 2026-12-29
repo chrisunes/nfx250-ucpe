@@ -9,6 +9,8 @@ linkscan SwPortBitMap=ge0-ge11,xe0-xe3 interval=250000
 # xe2/xe3 (BCM ports 28/29) are 10GBASE-KR backplane links to the X552 (eth1/eth2): needs CL73 autoneg
 port xe2,xe3 if=KR an=on enable=1
 port ge,xe0,xe1 enable=1
+# SFP+ ports with a 1G module at boot: 1000 Mb/s (written by switch-up.sh from the module EEPROM, T105)
+rcload xespeed.soc
 # per-port VLAN map to the uplinks: vlans.soc is generated from ports.map by switch-up.sh (portmap.sh, T21)
 rcload vlans.soc
 # jumbo frames + no control-frame traps: the underlay should be invisible to the guest

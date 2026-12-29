@@ -17,6 +17,14 @@ chmod 600 /dev/linux-kernel-bde /dev/linux-user-bde   # root only (R25)
 W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; : > $W/live.log; cd $W
 # the per-port VLAN setup comes from the port map (T21); a copy of the map in use stays in /run/ports.map
 . /opt/bcm/portmap.sh; pm_vlans_soc > $W/vlans.soc; pm_lines > /run/ports.map; log "port map: $PM_FILE"
+# SFP+ cages (T105): the TSC SerDes runs 10G SFI by default; a 1G module in a cage at boot gets 1000BASE-X
+# (or SGMII for a 1000BASE-T module) instead. Chosen once here: a module of the other kind needs a reboot.
+: > $W/xespeed.soc; : > /run/xe-speed
+for x in "xe-0/0/12 xe0" "xe-0/0/13 xe1"; do set -- $x; s=$(/opt/menu/optics.sh speed $1)
+  case $s in 1G) echo "port $2 if=gmii speed=1000 an=on" >> $W/xespeed.soc;;
+             1GT) echo "port $2 if=sgmii speed=1000 an=on" >> $W/xespeed.soc;; esac
+  echo "$1 $s" >> /run/xe-speed; [ $s = 10G ] || log "$1: 1G module, port set to 1000 Mb/s"
+done
 setsid sh -c 'tail -F /run/bcm/cmd.in | /opt/bcm/bcm.user' >> $W/live.log 2>&1 &
 i=0; while ! grep -q NFX_SWITCH_READY $W/live.log 2>/dev/null; do
   i=$((i+1)); [ $i -gt 120 ] && { log "rc.soc did not finish in 120 s, see $W/live.log"; exit 1; }; sleep 1; done
