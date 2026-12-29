@@ -131,6 +131,15 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   Consequences: Linux 8021q VLAN devices only speak 0x8100/0x88a8, so the PF's own `<uplink>.<S-tag>`
   interfaces (bridge path) stop working while 0x9100 is set on that PF; ixgbe programs both registers
   itself, so the setting must come from a small ixgbe patch, not a register poke.
+- **In the image since T35**: `ixgbe.underlay_tpid=0x9100` (kernel patch `build/kernel/patches/0001`, applied
+  in `ixgbe_configure_tx`, so it survives PF resets) and `dtag tpid xe2,xe3 0x9100` in `vlans.soc`. The PF's
+  own `<uplink>.<S-tag>` 8021q interfaces keep working: with hardware VLAN offload the NIC inserts and strips
+  the 0x9100 tag for them too.
+- **Guest VLAN sub-interfaces on a VF do not work** (e.g. VyOS `vif 100`): ixgbevf has VLAN filter/RX/TX
+  offload fixed on (not in `hw_features`, so `ethtool -K … txvlan off` cannot change it); creating the VLAN
+  device asks the PF to add the VID, which ixgbe refuses for a VF with a port VLAN ("attempted to override
+  administratively set VLAN configuration"); and a tag handed to the NIC in the descriptor is replaced by
+  the port VLAN in "always insert" mode. Frames the guest tags in software (raw, bridges) pass. See T36.
 - Loop tests leave learned test MACs on the wrong ports (`l2 show`); clear them (`l2 clear MACaddress=…`)
   between test runs or unicast is dropped as "same port" (RDBGC0).
 

@@ -5,7 +5,8 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
 cd "$NFX_BUILD/linux-$LINUX_VERSION"
-CMD="console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10"
+# ixgbe.underlay_tpid must match "dtag tpid xe2,xe3" in rootfs/opt/bcm/vlans.soc (T35)
+CMD="console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10 ixgbe.underlay_tpid=0x9100"
 [ -n "${NFX_DEV_MGMT:-}" ] && CMD="$CMD nfx.dev.mgmt=$NFX_DEV_MGMT"
 scripts/config --set-str INITRAMFS_SOURCE "$NFX_BUILD/initramfs.cpio.gz" --set-str CMDLINE "$CMD"
 make -s olddefconfig

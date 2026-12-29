@@ -1,0 +1,39 @@
+ixgbe: optional private TPID for the port-VLAN tag (nfx250-ucpe, T35)
+
+ixgbe.underlay_tpid=0x9100 sets DMATXCTL.VT and VLNCTRL.VET, so the tag between the X552 and the
+switch uses its own ethertype. VF frames that carry 0x8100/0x88a8 tags of their own are then not
+dropped when the VF has a port VLAN. See docs/hardware-notes.md.
+
+SPDX-License-Identifier: GPL-2.0-only
+
+--- a/drivers/net/ethernet/intel/ixgbe/ixgbe_main.c
++++ b/drivers/net/ethernet/intel/ixgbe/ixgbe_main.c
+@@ -158,6 +158,10 @@
+ 		 "Allow unsupported and untested SFP+ modules on 82599-based adapters");
+ 
+ #define DEFAULT_MSG_ENABLE (NETIF_MSG_DRV|NETIF_MSG_PROBE|NETIF_MSG_LINK)
++static unsigned int underlay_tpid;
++module_param(underlay_tpid, uint, 0444);
++MODULE_PARM_DESC(underlay_tpid, "Ethertype of the VLAN tag the NIC inserts, strips and filters on (DMATXCTL.VT, VLNCTRL.VET), e.g. 0x9100; 0 = keep 0x8100");
++
+ static int debug = -1;
+ module_param(debug, int, 0);
+ MODULE_PARM_DESC(debug, "Debug level (0=none,...,16=all)");
+@@ -3649,6 +3653,17 @@
+ 		/* DMATXCTL.EN must be before Tx queues are enabled */
+ 		dmatxctl = IXGBE_READ_REG(hw, IXGBE_DMATXCTL);
+ 		dmatxctl |= IXGBE_DMATXCTL_TE;
++		if (underlay_tpid) {
++			u32 vlnctrl = IXGBE_READ_REG(hw, IXGBE_VLNCTRL);
++
++			/* a private TPID for the tag between NIC and switch: frames that
++			 * carry 0x8100/0x88a8 tags of their own then pass through VFs
++			 * with a port VLAN untouched
++			 */
++			dmatxctl = (dmatxctl & 0xffff) | (underlay_tpid << 16);
++			vlnctrl = (vlnctrl & 0xffff0000) | (underlay_tpid & 0xffff);
++			IXGBE_WRITE_REG(hw, IXGBE_VLNCTRL, vlnctrl);
++		}
+ 		IXGBE_WRITE_REG(hw, IXGBE_DMATXCTL, dmatxctl);
+ 	}
+ 

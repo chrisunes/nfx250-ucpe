@@ -33,3 +33,6 @@ stg stp 1 ge0-ge11,xe0-xe3 forward
 # QinQ like Junos: front ports are customer ports (every frame gets the port's VLAN as outer tag), uplinks are provider ports
 dtag mode ge0-ge11,xe0,xe1 external
 dtag mode xe2,xe3 internal
+# The outer tag exists only on the uplinks to the X552 and uses a private TPID, so customer 0x8100/0x88a8
+# tags are payload to the NIC (VFs with a port VLAN pass them). Must match ixgbe.underlay_tpid (kernel cmdline).
+dtag tpid xe2,xe3 0x9100
