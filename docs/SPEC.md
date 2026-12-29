@@ -135,9 +135,19 @@ straight to the guest. The underlay is isolated from the (internet-facing) guest
 - **R17** `Enter VM serial console`: bridge the physical TTY to the guest's QEMU serial
   (`-serial unix:…sock`). Provide a clear **detach key** (e.g. `Ctrl-]`) to return to the
   menu, shown on screen. The user must never get stuck in the guest console.
-- **R18** `Admin` menu (after auth): `(Re)boot VM`, `Change router OS / image URL`,
-  `Port / network settings`, `Install to on-board disk` (R30), `Shutdown / reboot box`,
+- **R17a** **Quiet console in release images.** The menu appears on the serial console by itself at
+  boot (no login, no Enter). A release image writes no kernel or underlay log messages to the console:
+  the kernel boots with `quiet` and a console loglevel of 3 or lower, and the underlay's own messages
+  (`nfx-*`) go to a log file instead of `/dev/console`; that log can be read from the menu. Dev images
+  may keep console messages. (Seen: an `ixgbe … VF Reset msg received from vf 0` line printed in the
+  middle of the guest console after a commit in the guest.)
+- **R18** `Admin` menu (after auth): `(Re)boot VM`, `Change router OS / image URL`, `VM hardware`
+  (R18a), `Port / network settings`, `Install to on-board disk` (R30), `Shutdown / reboot box`,
   `Recovery root shell`.
+- **R18a** **VM hardware from the menu.** The guest's vCPU count and topology (cores × threads, up to
+  all host threads, e.g. 8 = 4 × 2 with hyper-threading) and its RAM are set from the CLI menu. Defaults
+  are derived from the host, not hard-coded. RAM is capped so the underlay keeps a reserve (all guest RAM
+  is pinned by VFIO). Settings are stored in `/cfg` and used at the next VM start.
 - **R19** First boot with no config → **setup mode**: set admin password, choose OS + URL,
   run port-map discovery, program switch, boot VM.
 
