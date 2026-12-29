@@ -78,8 +78,8 @@ Nothing here is copied from vendor firmware or software.
     reg `0x1e` and reading reg `0x1f`. LED selectors (RDB `0x01d`/`0x01e`) hold the SDK defaults
     (LED1 = LINKSPD[1], LED2 = LINKSPD[2], LED3 = activity, LED4 = interrupt); LED control (`0x019`) `0x08`.
     1G ports light; on the 100 M port one LED goes dark after a while (not resolved).
-  - **ge-0/0/10/11 have no link at all**, so their LEDs are dark for that reason (T64, below).
-- **1G SFP cages ge-0/0/10/11 (T64, open)**:
+  - ge-0/0/10/11 had no link at all before T64 (below), so their LEDs were dark for that reason.
+- **1G SFP cages ge-0/0/10/11 (T64)**:
   - The BCM54296 lanes (MDIO `0x2b`/`0x2c`) are left in copper mode (RDB `0x021` mode bits 2:1 = 00,
     auto-medium off in `0x23e` = `0x79e0`) with the 1000BASE-X side powered down (1000X MII control `0x1940`;
     reach it by setting bit 0 of RDB `0x021`, then MII regs 0..; clear it again after). RDB `0x021` bit 4 =
@@ -104,9 +104,23 @@ Nothing here is copied from vendor firmware or software.
     vendor OS booted from the SSD, read-only). That OS is a KVM guest; the hardware belongs to its Linux
     host, which drives a **memory-mapped FPGA on LPC at `0xfc800000`..`0xfc80ffff`** (`/proc/iomem`
     `lpc-fpga`; registers only in the first 4 KiB, the rest reads 0). PCH GPIO levels, use-select and
-    direction are identical under both OSes, so TX_DISABLE comes from this FPGA. Next: read the same window
-    from our image (`devmem`) and compare. Offsets `0x100`..`0x17f` and `0x200`..`0x217` hold a copy of the
-    board ID EEPROM (serial, MACs): never record their values.
+    direction are identical under both OSes, so TX_DISABLE comes from this FPGA. Offsets `0x100`..`0x17f`
+    and `0x200`..`0x217` hold a copy of the board ID EEPROM (serial, MACs): never record their values.
+  - **Solved: FPGA `0x84` holds the SFP control and status bits.** After power-on it reads `0xbe000010`
+    (both SFPs in), `0x3e000010` under the vendor OS. **Bit 31 = TX_DISABLE of ge-0/0/11, bit 27 =
+    TX_DISABLE of ge-0/0/10** (1 = disabled); clearing them makes the module report TX_DISABLE = 0 and
+    transmit (0.27 / 0.33 mW). Bits 24..26 change by themselves when a module is pulled or inserted (with
+    ge-0/0/10 out: bits 27..24 = `1110`, in: `1011`), so they are status (presence / LOS), not controls:
+    clearing 24 or 25 changed nothing. The released TX_DISABLE bits stay released across an SFP hot-plug.
+    Other differences between our image and the vendor OS, written as a test and found not to matter:
+    `0x8c` (`0x000b0b15` here, `0x000a0a15` there; writing the vendor value changed nothing; put back) and
+    `0x98` (status, ignores writes).
+  - **The PHY lanes must be locked in fiber mode** (these are optical-only cages; ge-0/0/8/9 are separate
+    copper ports): RDB `0x021` = `0x7e0b` (mode bits 2:1 = 01, fiber; bit 0 = 1 so MII registers 0.. are the
+    1000BASE-X ones, which makes the CMIC link scan see the fiber link), then 1000X MII control `0x1340`
+    (power up, autoneg enable + restart). Auto-medium (`0x23e`) stays off. Result: 1000X status `0x01ed`,
+    partner 1000 FD, CMIC link bits 12/13 set, VF ping across a ge-0/0/10 ↔ ge-0/0/11 fiber loop 5/5.
+    `sdk-detach.sh` does both steps at boot.
 - **Front-panel SYS / ALM / MST LEDs** (T66): driven by the same LPC FPGA. FPGA `0x88` reads `0x00110111`
   with no alarm; pulling the mgmt cable raised a Major alarm in the vendor OS, ALM turned red and `0x88`
   became `0x00150111` (bit 18), and it went back with the cable. The other nibbles of `0x88` are probably the

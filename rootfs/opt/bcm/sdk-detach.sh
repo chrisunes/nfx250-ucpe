@@ -4,6 +4,7 @@
 # With nobody reacting to link changes afterwards, the ports must be left ready for any link state:
 #  1. hardware linkscan for the front ports, so the SDK sets up the CMIC MIIM scanner (PHY address maps); the
 #     CMIC then keeps the link bitmap CMIC_MIIM_LINK_STATUS_0 (BAR2 + 0x11018) current by itself.
+#     Then the SFP+ LED program, the 1G SFP ports locked in fiber mode, and their SFP transmitters enabled.
 #  2. the front ports taken out of linkscan: the SDK then treats them as link-forced and enables MAC, MMU
 #     port and FIFOs. (Its link-down handling disables all of those, so a port that is down when the SDK
 #     exits would otherwise stay disabled.)
@@ -28,6 +29,22 @@ sdk "linkscan SwPortBitMap=xe2,xe3 HwPortBitMap=ge,xe0,xe1" || exit 1
 # after bcm.user exits (T59; source in build/openbcm/led/nfx-led.asm)
 [ -f /opt/bcm/nfx-led.hex ] && { sdk "led 0 load /opt/bcm/nfx-led.hex
 led 0 start" || log "LED program not loaded"; }
+# 1G SFP ports ge-0/0/10/11 (T64): optical only, so their BCM54296 lanes (MDIO 0x2b/0x2c) are locked in
+# fiber mode: RDB 0x021 = mode 01 (fiber to SGMII) with the MII registers mapped to the 1000BASE-X side, so
+# the CMIC link scan sees the fiber link; then the fiber side is powered up with autoneg restarted.
+for a in 0x2b 0x2c; do
+  sdk "phy raw $a 0x1e 0x021
+phy raw $a 0x1f 0x7e0b
+phy raw $a 0x0 0x1340" || log "fiber mode not set on PHY $a"
+done
+# The board FPGA on LPC (0xfc800000) holds TX_DISABLE of both SFP cages after power-on: register 0x84
+# bit 27 = ge-0/0/10, bit 31 = ge-0/0/11. Release both once; the FPGA keeps them released across hot-plug.
+F=0xfc800084
+if [ "$(devmem 0xfc800000 32)" != "0xFFFFFFFF" ]; then
+  devmem $F 32 $(( $(devmem $F 32) & ~0x88000000 ))
+else
+  log "board FPGA not found, SFP TX_DISABLE left as is"
+fi
 sleep 1
 CTRL=$(mm 0x008); EN=$(mm 0x00c); SCAN=$(mm 0x03c)
 if grep -q nfx.sdk=keep /proc/cmdline; then log "SDK kept (nfx.sdk=keep), hardware linkscan on"; exit 0; fi
