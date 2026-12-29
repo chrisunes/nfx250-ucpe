@@ -72,7 +72,7 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 
 | ID | Task | Spec | Status | Acceptance / evidence |
 |----|------|------|--------|-----------------------|
-| T50 | Link watcher: front-port link → VF/guest NIC link state | R10, R11 | TODO | unplug port N → guest NIC N down |
+| T50 | Link watcher: front-port link → VF/guest NIC link state | R10, R11 | DOING | `rootfs/opt/vf/linkwatch.sh`, started by `vf-up.sh`: polls `ps` once a second (bcm.user prints no link events) and sets `vf N state disable` / `auto` (ixgbe has no `enable`; each change resets the VF in the guest). `switch-up.sh` now follows `cmd.in` with `tail -F` and opens `live.log` O_APPEND so the watcher can rotate both (busybox `tail -f` does not survive truncation, `tail -F` follows a replaced file). RAM test on the box 2026-12-29 with VyOS running: `port ge2 enable=false` → VyOS eth3 and eth4 `u/D` (ge3 is the other end of the cable), `enable=true` → both `u/u`, ping 3/3; uncabled ports (eth6) stay `u/D`. Cost ~1 % CPU, live.log +42 kB/min (rotated at 512 kB). Dev `BOOTX64.EFI` 44 369 408 B (unchanged). Pending: boot test (rotation path), a real cable pull |
 | T51 | SFP/SFP+ EEPROM + DOM over the switch I2C path, read-only | R10b | TODO | vendor/PN/serial/Rx power shown |
 | T52 | CLI "Port status / optics" view | R11b | TODO | — |
 | T53 | OOB feed + guest helper (ethtool -m style), off by default | R11b, R11c | TODO | — |

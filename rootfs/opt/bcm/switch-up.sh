@@ -11,9 +11,10 @@ maj() { awk -v n=$1 '$2==n {print $1}' /proc/devices; }
 [ -c /dev/linux-kernel-bde ] || mknod /dev/linux-kernel-bde c $(maj linux-kernel-bde) 0
 [ -c /dev/linux-user-bde ] || mknod /dev/linux-user-bde c $(maj linux-user-bde) 0
 
-# bcm.user reads config.bcm and rc.soc from its working dir and keeps running; commands go into cmd.in
-W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; cd $W
-setsid sh -c 'tail -f /run/bcm/cmd.in | /opt/bcm/bcm.user' > $W/live.log 2>&1 &
+# bcm.user reads config.bcm and rc.soc from its working dir and keeps running; commands go into cmd.in.
+# tail -F and an O_APPEND log let linkwatch.sh rotate cmd.in and truncate live.log (T50).
+W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; : > $W/live.log; cd $W
+setsid sh -c 'tail -F /run/bcm/cmd.in | /opt/bcm/bcm.user' >> $W/live.log 2>&1 &
 i=0; while ! grep -q NFX_SWITCH_READY $W/live.log 2>/dev/null; do
   i=$((i+1)); [ $i -gt 120 ] && { log "rc.soc did not finish in 120 s, see $W/live.log"; exit 1; }; sleep 1; done
 grep -i -E "error|fail" $W/live.log | head -5 > /dev/console

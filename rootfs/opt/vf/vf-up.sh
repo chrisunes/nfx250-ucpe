@@ -53,3 +53,5 @@ echo "$MAP" | while read name stag pf vf; do
   i=$((i+1))
 done
 log "14 VFs ready (one per front port, not bound on the host), map in /run/nfx-ports"
+# front-port link -> VF link (T50)
+setsid /opt/vf/linkwatch.sh > /dev/null 2>&1 < /dev/null &
