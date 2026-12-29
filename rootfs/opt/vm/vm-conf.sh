@@ -1,6 +1,7 @@
 #!/bin/sh
 # vm-conf.sh: guest hardware settings (R18a, T48), sourced by vm-up.sh and the admin menu.
-# Stored in /cfg/vm.conf (kept across reboots) as VM_CPUS, VM_THREADS (1 or 2 per core) and VM_MEM_MB.
+# Stored in /cfg/vm.conf (kept across reboots) as VM_CPUS, VM_THREADS (1 or 2 per core), VM_MEM_MB and
+# VM_OPTICS_FEED (1 = read-only port/optics feed to the guest, T53; default 0, off).
 # Defaults come from the host: all host threads with the host's threads-per-core, half of the host RAM.
 # Guest RAM is pinned by VFIO, so it is capped to leave the underlay a reserve of VM_RESERVE_MB.
 VM_CONF=/cfg/vm.conf
@@ -14,7 +15,9 @@ VM_CPUS=$HOST_CPUS; VM_THREADS=$HOST_TPC; VM_MEM_MB=$(( HOST_MEM_MB / 2 / 1024 *
 # read, not sourced: only plain numbers are taken from the file
 vm_get() { v=$(sed -n "s/^$1=\([0-9][0-9]*\)$/\1/p" $VM_CONF 2>/dev/null | tail -1); [ -n "$v" ] && echo $v || echo $2; }
 VM_CPUS=$(vm_get VM_CPUS $VM_CPUS); VM_THREADS=$(vm_get VM_THREADS $VM_THREADS); VM_MEM_MB=$(vm_get VM_MEM_MB $VM_MEM_MB)
-vm_save() { printf 'VM_CPUS=%s\nVM_THREADS=%s\nVM_MEM_MB=%s\n' $1 $2 $3 > $VM_CONF.new && mv $VM_CONF.new $VM_CONF && sync; }
+VM_OPTICS_FEED=$(vm_get VM_OPTICS_FEED 0); [ "$VM_OPTICS_FEED" = 1 ] || VM_OPTICS_FEED=0
+# vm_save <cpus> <threads> <mem MB> [<optics feed 0|1>, default: as now]
+vm_save() { printf 'VM_CPUS=%s\nVM_THREADS=%s\nVM_MEM_MB=%s\nVM_OPTICS_FEED=%s\n' $1 $2 $3 ${4:-$VM_OPTICS_FEED} > $VM_CONF.new && mv $VM_CONF.new $VM_CONF && sync; }
 # vm_check <cpus> <threads> <mem MB>: prints why a setting is refused, returns 1 then
 vm_check() {
   case "$1$2$3" in *[!0-9]*|"") echo "numbers only"; return 1;; esac

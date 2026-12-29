@@ -2,6 +2,7 @@
 # optics.sh: read-only SFP / SFP+ identity and DOM (SFF-8472) of the optical front ports (R10b, T51).
 #   optics.sh            table: vendor, part number, serial, wavelength, temperature, Vcc, Tx bias, Tx/Rx power
 #   optics.sh raw <port> hex dump of the module's A0h and A2h pages, e.g. optics.sh raw ge-0/0/10
+#   optics.sh feed       one line per page and module, "a0|a2 <port> <hex bytes>", for the guest feed (T53)
 # The cages hang off the host SMBus (i2c-0) behind the mux at 0x70 (hardware-notes.md): channel 2 = ge-0/0/10,
 # 3 = ge-0/0/11, 4 = xe-0/0/12, 5 = xe-0/0/13. The only write is the mux channel select, put back to 0x00
 # after each module. Module EEPROMs are never written. Calibration: internal only (external-calibrated
@@ -48,5 +49,8 @@ case ${1:-} in
   raw) module "${2:-}" || { echo "optics: no module or unknown port: ${2:-} (ge-0/0/10, ge-0/0/11, xe-0/0/12, xe-0/0/13)"; exit 1; }
        echo "A0h:"; echo $A0 | awk '{for (i = 1; i <= NF; i++) printf "%02x%s", $i, (i % 16) ? " " : "\n"}'
        echo "A2h:"; echo $A2 | awk '{for (i = 1; i <= NF; i++) printf "%02x%s", $i, (i % 16) ? " " : "\n"}'; echo;;
+  feed) for p in ge-0/0/10 ge-0/0/11 xe-0/0/12 xe-0/0/13; do module $p || continue
+          echo "a0 $p $(echo $A0 | awk '{for (i = 1; i <= NF; i++) printf "%02x", $i}')"
+          [ -n "$A2" ] && echo "a2 $p $(echo $A2 | awk '{for (i = 1; i <= NF; i++) printf "%02x", $i}')"; done;;
   *) table;;
 esac

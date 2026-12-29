@@ -100,6 +100,10 @@ JAIL="-sandbox on,obsolete=deny,resourcecontrol=deny -run-with user=${VM_UID:-90
 rm -f /run/vyos-mon.in /run/vyos-mon.out; mkfifo -m 600 /run/vyos-mon.in /run/vyos-mon.out
 . /opt/vm/vm-conf.sh   # vCPUs, topology and RAM from /cfg/vm.conf or the host defaults (T48)
 HW=$(vm_qemu_args); log "guest hardware: $HW"
+# read-only port/optics feed (R11b, T53): off unless VM_OPTICS_FEED=1; one virtio-serial port, org.nfx.ports
+FEED=""; [ -s /run/vyos-feed.pid ] && kill $(cat /run/vyos-feed.pid) 2>/dev/null; rm -f /run/vyos-feed.in /run/vyos-feed.out /run/vyos-feed.pid
+if [ "$VM_OPTICS_FEED" = 1 ]; then mkfifo -m 600 /run/vyos-feed.in /run/vyos-feed.out
+  FEED="-device virtio-serial-pci,id=vser,addr=0x12 -chardev pipe,id=feed,path=/run/vyos-feed -device virtserialport,bus=vser.0,chardev=feed,name=org.nfx.ports"; fi
 # own cgroup (T104): guest RAM + 1 GiB for QEMU itself, at most 512 tasks; and own mount, IPC and UTS
 # namespaces. No PID namespace: with -daemonize its init would exit and take QEMU with it.
 CG=/sys/fs/cgroup; grep -q " $CG cgroup2 " /proc/mounts || mount -t cgroup2 none $CG
@@ -113,9 +117,10 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial pty \
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
-  $NET -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
+  $NET $FEED -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
   || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
 echo $$ > $CG/cgroup.procs
+[ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 & }
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
 # echoing pty would feed the guest's own output back to it as input.
 i=0; PTS=""; while [ -z "$PTS" ] && [ $i -lt 50 ]; do   # QEMU may print it just after daemonizing

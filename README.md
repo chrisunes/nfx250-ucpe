@@ -110,6 +110,9 @@ Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordi
 | `docs/secure-boot-unlock.md` | how to make the box boot your own OS (reversible) |
 | `docs/dev-workflow.md` | working on a real box: console bridge, access, image updates, safe actions |
 | `docs/ssd-install.md` | installing on the internal SSD, updating it, and going back |
+| `docs/hardening.md` | security checklist: each requirement, its state and evidence |
+| `docs/ab-layout.md` | design: A/B underlay slots on the SSD with rollback (for review) |
+| `guest/nfx-ports` | guest helper: front-port link and SFP data (`ethtool -m` style) from the optional read-only feed (Admin → VM hardware) |
 | `build/` | build scripts; fetch and verify all sources |
 | `rootfs/` | underlay init, switch config (`opt/bcm`), VF datapath (`opt/vf`), VM scripts (`opt/vm`), menu (`opt/menu`), installer (`opt/install`) |
 | `tools/com-bridge.ps1` | Windows helper that shares the serial console between a person and an agent |

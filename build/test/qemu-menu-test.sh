@@ -62,6 +62,8 @@ wait|Threads per core
 send|2
 wait|RAM in MB
 send|999999
+wait|optics feed
+send|0
 wait|Refused:
 wait|3) VM hardware
 send|3
@@ -71,6 +73,8 @@ wait|Threads per core
 send|1
 wait|RAM in MB
 send|1024
+wait|optics feed
+send|1
 wait|Saved.
 wait|b) Back
 send|b
@@ -101,6 +105,7 @@ wait|Guest now:
 send|
 send|
 send|
+send|
 wait|b) Back
 send|b
 wait|1) Enter VM serial console
@@ -109,5 +114,5 @@ r2=$?
 tr -d '\r' < "$E/a.log" | grep -a -E 'Refused|Saved|Wrong password|Admin password set|VM_|admin.pw' | grep -v printf | cut -c1-120
 tr -d '\r' < "$E/b.log" | grep -a 'Guest now' | cut -c1-120
 grep -aq "$PW" "$E/a.log" && { echo "FAIL: password echoed on the console"; exit 1; }
-[ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" \
+[ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" && grep -aq 'VM_OPTICS_FEED=1' "$E/a.log" \
   && grep -aq 'Guest now: 2 vCPUs (1 thread(s) per core), 1024 MB RAM' "$E/b.log" && echo PASS || { echo FAIL; exit 1; }

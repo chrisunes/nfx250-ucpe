@@ -35,13 +35,15 @@ vmhw() {
   printf 'vCPUs [%s]: ' $VM_CPUS; read -r c; c=${c:-$VM_CPUS}
   printf 'Threads per core, 1 or 2 [%s]: ' $VM_THREADS; read -r t; t=${t:-$VM_THREADS}
   printf 'RAM in MB [%s]: ' $VM_MEM_MB; read -r m; m=${m:-$VM_MEM_MB}
+  printf 'Read-only port/optics feed to the guest, 0 = off, 1 = on [%s]: ' $VM_OPTICS_FEED; read -r o; o=${o:-$VM_OPTICS_FEED}
   why=$(vm_check "$c" "$t" "$m") || { echo "Refused: $why"; return; }
-  vm_save $c $t $m && echo "Saved. Used at the next VM start ((Re)start the VM below)."
+  [ "$o" = 0 ] || [ "$o" = 1 ] || { echo "Refused: the feed setting is 0 or 1"; return; }
+  vm_save $c $t $m $o && echo "Saved. Used at the next VM start ((Re)start the VM below)."
 }
 
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;

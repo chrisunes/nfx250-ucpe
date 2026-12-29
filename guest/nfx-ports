@@ -1,0 +1,110 @@
+#!/bin/bash
+# nfx-ports: guest helper for the nfx250-ucpe port/optics feed (R11c, T53). Copy it into the guest (e.g. VyOS
+# /config/scripts/nfx-ports) and enable the feed on the underlay: Admin -> VM hardware -> optics feed = 1.
+#   nfx-ports                  every front port: guest interface, label, link, speed, module
+#   nfx-ports -m <if|label>    the module of one port, decoded like "ethtool -m" (SFF-8472)
+#   nfx-ports -x <if|label>    its A0h/A2h pages as hex
+# Front port of an interface: the underlay puts front port N's NIC at guest PCI slot 0x3+N (vm-up.sh), so the
+# helper needs no config. The feed is read-only and sends a frame every 10 s; the helper keeps the newest.
+#   NFX_FEED=<file>            read frames from a file instead of the virtio-serial port (tests)
+set -u
+PORT=${NFX_FEED:-/dev/virtio-ports/org.nfx.ports}
+[ -r "$PORT" ] || { echo "nfx-ports: no feed ($PORT); enable it on the underlay: Admin -> VM hardware" >&2; exit 1; }
+
+frame() { # newest complete frame on stdout: wait up to 12 s for one, then drain what is queued for 1 s more
+  local l t=12 cur="" last="" in=0
+  while IFS= read -r -t $t l; do
+    case $l in
+      "NFX-PORTS "*) in=1; cur="$l";;
+      END) [ $in = 1 ] && { last="$cur"; t=1; }; in=0;;
+      *) [ $in = 1 ] && cur="$cur"$'\n'"$l";;
+    esac
+  done < "$PORT"
+  [ -n "$last" ] || { echo "nfx-ports: no frame from the underlay within 12 s" >&2; return 1; }
+  printf '%s\n' "$last"
+}
+
+ifname() { # guest interface for front port index $1 (PCI slot 0x3+N), or "-"
+  local d s
+  for d in /sys/class/net/*/device; do
+    s=$(basename "$(readlink -f "$d")")
+    [[ $s =~ ^[0-9a-f]{4}:00:([0-9a-f]{2})\.0$ ]] || continue   # PCI functions on the guest root bus only
+    [ $((16#${BASH_REMATCH[1]})) = $(($1 + 3)) ] && { basename "$(dirname "$d")"; return; }
+  done; echo -
+}
+
+F=$(frame) || exit 1
+port_of() { # label for an interface name or a label
+  local i l lab
+  case $1 in ge-*|xe-*) echo "$1"; return;; esac
+  while read -r _ i lab _; do [ "$(ifname $i)" = "$1" ] && { echo "$lab"; return; }; done <<< "$(grep '^port ' <<< "$F")"
+  echo "nfx-ports: $1 is not a front-port NIC" >&2; return 1
+}
+page() { grep "^$1 $2 " <<< "$F" | cut -d' ' -f3; }
+
+# SFF-8472 decoder: $1 = A0h hex, $2 = A2h hex (may be empty), $3 = label
+decode() {
+  awk -v a0="$1" -v a2="$2" -v p="$3" '
+  function b(h, n) { return index("0123456789abcdef", substr(h, 2*n+1, 1)) * 16 + index("0123456789abcdef", substr(h, 2*n+2, 1)) - 17 }
+  function s(h, o, l,   r, i, c) { r = ""; for (i = o; i < o + l; i++) { c = b(h, i); r = r sprintf("%c", (c < 32 || c > 126) ? 32 : c) } sub(/ +$/, "", r); return r }
+  function u(h, o) { return b(h, o) * 256 + b(h, o + 1) }
+  function i16(h, o,   v) { v = u(h, o); return v >= 32768 ? v - 65536 : v }
+  function bit(x, m) { return int(x / m) % 2 }   # x & m for a power of two m (portable awk)
+  function dbm(x) { return x > 0 ? sprintf("%.2f dBm", 10 * log(x / 10000) / log(10)) : "-inf dBm" }
+  BEGIN {
+    id = b(a0, 0); con = b(a0, 2)
+    printf "\tPort                                      : %s\n", p
+    printf "\tIdentifier                                : 0x%02x (%s)\n", id, id == 3 ? "SFP/SFP+/SFP28" : "other"
+    cn = con == 7 ? "LC" : con == 33 ? "Copper pigtail" : con == 34 ? "RJ45" : con == 1 ? "SC" : "other"
+    printf "\tConnector                                 : 0x%02x (%s)\n", con, cn
+    t = ""; c3 = b(a0, 3); c6 = b(a0, 6); c8 = b(a0, 8)
+    if (bit(c3, 16)) t = t " 10G Ethernet: 10G Base-SR"; if (bit(c3, 32)) t = t " 10G Ethernet: 10G Base-LR"
+    if (bit(c3, 64)) t = t " 10G Ethernet: 10G Base-LRM"; if (bit(c3, 128)) t = t " 10G Ethernet: 10G Base-ER"
+    if (bit(c6, 1)) t = t " Ethernet: 1000BASE-SX"; if (bit(c6, 2)) t = t " Ethernet: 1000BASE-LX"
+    if (bit(c6, 4)) t = t " Ethernet: 1000BASE-CX"; if (bit(c6, 8)) t = t " Ethernet: 1000BASE-T"
+    if (bit(c8, 4)) t = t " Passive Cu cable"; if (bit(c8, 8)) t = t " Active Cu cable"
+    printf "\tTransceiver type                          :%s\n", t == "" ? " unknown" : t
+    printf "\tBR, Nominal                               : %dMBd\n", b(a0, 12) * 100
+    if (b(a0, 14)) printf "\tLength (SMF,km)                           : %dkm\n", b(a0, 14)
+    if (b(a0, 16)) printf "\tLength (50um)                             : %dm\n", b(a0, 16) * 10
+    if (b(a0, 17)) printf "\tLength (62.5um)                           : %dm\n", b(a0, 17) * 10
+    if (b(a0, 18)) printf "\tLength (Copper)                           : %dm\n", b(a0, 18)
+    if (!(bit(c8, 4) || bit(c8, 8))) printf "\tLaser wavelength                          : %dnm\n", u(a0, 60)
+    printf "\tVendor name                               : %s\n", s(a0, 20, 16)
+    printf "\tVendor OUI                                : %02x:%02x:%02x\n", b(a0, 37), b(a0, 38), b(a0, 39)
+    printf "\tVendor PN                                 : %s\n", s(a0, 40, 16)
+    printf "\tVendor rev                                : %s\n", s(a0, 56, 4)
+    printf "\tVendor SN                                 : %s\n", s(a0, 68, 16)
+    printf "\tDate code                                 : %s\n", s(a0, 84, 8)
+    if (a2 == "" || (bit(c8, 4) || bit(c8, 8))) { printf "\tOptical diagnostics support              : No\n"; exit }
+    ext = bit(b(a0, 92), 16)
+    printf "\tOptical diagnostics support              : Yes%s\n", ext ? " (externally calibrated: raw values)" : ""
+    printf "\tModule temperature                        : %.2f degrees C\n", i16(a2, 96) / 256
+    printf "\tModule voltage                            : %.4f V\n", u(a2, 98) / 10000
+    printf "\tLaser bias current                        : %.3f mA\n", u(a2, 100) / 500
+    printf "\tLaser output power                        : %.4f mW / %s\n", u(a2, 102) / 10000, dbm(u(a2, 102))
+    printf "\tReceiver signal average optical power     : %.4f mW / %s\n", u(a2, 104) / 10000, dbm(u(a2, 104))
+    split("temperature,voltage,bias,tx power,rx power", nm, ",");
+    for (k = 0; k < 5; k++) { o = k * 8
+      if (k == 0) { f = 256; for (j = 0; j < 4; j++) v[j] = sprintf("%.2f C", i16(a2, o + 2*j) / f) }
+      else if (k == 1) { for (j = 0; j < 4; j++) v[j] = sprintf("%.4f V", u(a2, o + 2*j) / 10000) }
+      else if (k == 2) { for (j = 0; j < 4; j++) v[j] = sprintf("%.3f mA", u(a2, o + 2*j) / 500) }
+      else { for (j = 0; j < 4; j++) v[j] = dbm(u(a2, o + 2*j)) }
+      printf "\tThresholds %-11s (alarm hi/lo, warn hi/lo): %s / %s, %s / %s\n", nm[k+1], v[0], v[1], v[2], v[3] }
+  }'
+}
+
+case ${1:-} in
+  -m|-x) p=$(port_of "${2:?usage: nfx-ports -m <interface|label>}") || exit 1
+     a0=$(page a0 "$p"); a2=$(page a2 "$p")
+     [ -n "$a0" ] || { echo "nfx-ports: no module in $p"; exit 1; }
+     if [ "$1" = -x ]; then echo "A0h:"; fold -w 32 <<< "$a0" | sed 's/../& /g'; [ -n "$a2" ] && { echo "A2h:"; fold -w 32 <<< "$a2" | sed 's/../& /g'; }
+     else decode "$a0" "$a2" "$p"; fi;;
+  "") printf '%-10s %-10s %-5s %-6s %s\n' Interface Port Link Speed Module
+     grep '^port ' <<< "$F" | while read -r _ i lab l sp; do
+       a0=$(page a0 "$lab"); m=-
+       [ -n "$a0" ] && m=$(awk -v h="$a0" 'function b(n) { return index("0123456789abcdef", substr(h, 2*n+1, 1)) * 16 + index("0123456789abcdef", substr(h, 2*n+2, 1)) - 17 }
+         BEGIN { r = ""; for (i = 40; i < 56; i++) { c = b(i); r = r sprintf("%c", (c < 32 || c > 126) ? 32 : c) } sub(/ +$/, "", r); print r }')
+       printf '%-10s %-10s %-5s %-6s %s\n' "$(ifname $i)" "$lab" "$l" "$sp" "$m"; done;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1;;
+esac
