@@ -27,6 +27,12 @@ KFLAGS := $(shell cat $(NFX_KFLAGS))
 endif
 EOF
 cp "$HERE/Make.local" "$S/make/Make.local"
+# NFX_OPENBCM_PROFILE=greyhound: small Greyhound-only build (Make.local.greyhound), not yet the default
+case "${NFX_OPENBCM_PROFILE:-full}" in
+  full) ;;
+  greyhound) cat "$HERE/Make.local.greyhound" >> "$S/make/Make.local" ;;
+  *) echo "unknown NFX_OPENBCM_PROFILE"; exit 1 ;;
+esac
 # no build paths in __FILE__ strings of the published binary
 echo "BCM_CFLAGS += -ffile-prefix-map=$NFX_BUILD/=" >> "$S/make/Make.local"
 

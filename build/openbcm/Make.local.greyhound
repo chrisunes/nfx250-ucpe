@@ -1,0 +1,14 @@
+# Greyhound-only profile (NFX_OPENBCM_PROFILE=greyhound), appended to Make.local.
+# Built and size-checked; NOT YET TESTED ON THE BOX (switch init with it is pending).
+# bcm.user stripped: 174 MB (default, all chips) -> 51 MB, gzip 32 MB -> 14 MB.
+
+# Only the chips listed in Make.local (BCM_53400_A0); without this the SDK builds every chip
+BCM_PTL_SPT = 1
+# Default ESW list minus RCPU OOB_RCPU CUSTOMER TEST CHASSIS CINT PTP BFD TCB PSTATS.
+# I2C is kept for SFP/SFP+ EEPROM and DOM (T51).
+FEATURE_LIST = L3 I2C MEM_SCAN EDITLINE
+# Only the PHYs on the board: BCM54282 + BCM54296 (542XX driver) and the internal SerDes
+BCM_PHY_LIST = SERDES 542XX
+EXCLUDE_PHY_8806X = 1
+# No unwind tables (3.4 MB of .eh_frame); the SDK is C and does not use exceptions
+BCM_CFLAGS += -fno-asynchronous-unwind-tables

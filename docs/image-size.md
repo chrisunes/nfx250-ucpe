@@ -26,7 +26,7 @@ Any task that changes the image size updates the tables below.
 
 | Item | Now | Target | How (task) |
 |---|---:|---:|---|
-| `bcm.user` | 174 MB raw | < 40 MB raw | Greyhound-only build, drop unused SDK features (Greyhound-only task) |
+| `bcm.user` | 174 MB raw (51 MB with the Greyhound profile, T08, untested on the box) | < 40 MB raw | T08 profile, then a phymod SerDes subset |
 | VMM incl. libraries | 62 MB raw | < 6 MB | one static minimal VMM (T100), built by Buildroot (T10) |
 | kernel | ≈ 12 MB | < 6 MB | drop unused drivers/filesystems/protocols (T61); IPv6 already gone (T28) |
 | flashrom | 2 MB | 0 in release | dev/unlock image only |
