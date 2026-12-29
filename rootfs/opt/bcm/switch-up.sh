@@ -34,3 +34,5 @@ for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip l
 for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v mtu $UMTU up; done
 sleep 5
 log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/carrier) (1 = 10G link up); 14 VLAN interfaces made"
+# guest (R19): start it if one is installed
+/opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null

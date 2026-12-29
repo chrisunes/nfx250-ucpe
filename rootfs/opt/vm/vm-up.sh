@@ -21,6 +21,13 @@ fi
 [ -e $U/EFI/BOOT/BOOTX64.EFI ] || { log "boot stick not found"; exit 1; }
 V=$U/vyos; mkdir -p $V
 DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
+# vm-up.sh auto (started at boot once the datapath is up): only a guest that is installed on its disk
+# (> 64 MB used) starts by itself; an empty disk would only boot the installer ISO.
+if [ "$1" = auto ]; then
+  grep -q nfx.vm=off /proc/cmdline && { log "nfx.vm=off: VM not started"; exit 0; }
+  sz=$(ls -l $DISK 2>/dev/null | awk '{print $5}')
+  [ "${sz:-0}" -gt 67108864 ] || { log "no installed guest on $DISK: VM not started (install it with vm-up.sh)"; exit 0; }
+fi
 [ -e $DISK ] || { $LD $Q/bin/qemu-img create -q -f qcow2 $DISK 3500M && log "created $DISK"; }
 
 NET=""
