@@ -117,7 +117,24 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
     put a port VLAN outside a customer tag.
   RX was not touched (`CTRL_EXT` extended VLAN stays off). The register is restored by a PF reset or a write.
 
-So a VF with a port VLAN cannot replace the bridge/virtio path where the customer sends C-tagged frames or
+- **Why C-tagged frames are dropped:** with a port VLAN (VMVIR "always insert", and also with "never insert")
+  the X552 drops VF frames that already carry a tag of the NIC's VLAN ethertype. It is not VLVF membership
+  and not QDE hide-VLAN (both tested). With `VMVIR = 0` the frames pass, while the port VLAN still sorts and
+  strips on receive.
+- **Fix found (T34): a private TPID for the underlay tag.** Use **0x9100** for the S-tag on the link between
+  switch and X552 only: switch `dtag tpid xe2,xe3 0x9100`; X552 `DMATXCTL.VT` (0x04A80 bits 31:16) and
+  `VLNCTRL.VET` (0x05088 bits 15:0) = 0x9100 on both PFs; port VLAN on the VF as usual. The customer's
+  0x8100 (and 0x88a8) tags are then just payload to the NIC. Result, VF A ↔ VF B through the loop,
+  byte-identical in both directions: 1500, 9000, C-tag, C-tag + MPLS, QinQ 0x88a8, broadcast, CDP.
+  Still lost: guest → wire 01:80:c2:00:00:0x (STP, LACP, LLDP, EAPOL; guest ixgbevf driver). 0x9100 never
+  appears on a front port.
+  Consequences: Linux 8021q VLAN devices only speak 0x8100/0x88a8, so the PF's own `<uplink>.<S-tag>`
+  interfaces (bridge path) stop working while 0x9100 is set on that PF; ixgbe programs both registers
+  itself, so the setting must come from a small ixgbe patch, not a register poke.
+- Loop tests leave learned test MACs on the wrong ports (`l2 show`); clear them (`l2 clear MACaddress=…`)
+  between test runs or unicast is dropped as "same port" (RDBGC0).
+
+So a VF with a port VLAN and the default TPID cannot replace the bridge/virtio path where the customer sends C-tagged frames or
 L2 control protocols (R9). The bridge path passes C-tags; it loses LACP and pause (see above).
 
 ## Guest
