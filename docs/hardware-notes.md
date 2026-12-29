@@ -78,6 +78,10 @@ Nothing here is copied from vendor firmware or software.
 - On the host, defaults were MTU 1500 on X552, VLAN interfaces, bridges and taps; bridges with
   `group_fwd_mask=0` and IGMP snooping on. A Linux bridge never forwards LACP (`:02`) or pause (`:01`),
   whatever `group_fwd_mask` says.
+- **The underlay must not talk on customer ports.** With IPv6 in the kernel, every VLAN interface got a
+  link-local address and sent DAD, router solicitations and MLD reports (~10 frames per port after boot,
+  `/proc/net/vlan/*` "total frames transmitted"), i.e. into the customer's network. The underlay kernel is
+  built without IPv6; VLAN, bridge and tap interfaces carry no addresses.
 - `bcm.user` reads `config.bcm` and `rc.soc` from its working directory. Kept alive with
   `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`. Whether the chip keeps forwarding after
   the SDK exits is still to be checked (T20).
