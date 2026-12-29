@@ -13,7 +13,7 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 | ID | Task | Spec | Status | Acceptance / evidence |
 |----|------|------|--------|-----------------------|
 | T01 | Repo skeleton; import proven bring-up (kernel config, OpenBCM build + patches, switch config, VM script, docs) with no personal data and no vendor material | R29 | DONE | first commit; `grep` for personal data and vendor files clean |
-| T02 | Choose the project license; add `LICENSES/` with GPL-2.0 (kernel modules), the OpenBCM license text verbatim, and third-party notices | R29 | NEEDS-OWNER (license choice) | owner picks a license; files added |
+| T02 | Choose the project license; add `LICENSES/` with GPL-2.0 (kernel modules), the OpenBCM license text verbatim, and third-party notices | R29 | DONE | owner chose GPL-2.0-only; `LICENSE`, `LICENSES/` (GPL-2.0 from the kernel tree, OpenBCM `Legal/` verbatim at 6d2330ce), `THIRD-PARTY-NOTICES.md` |
 | T03 | Reproducible build from a clean Ubuntu/WSL host with `build/build.sh`; verify `make-kflags.sh` reproduces the hand-made flags; verify all source signatures (flashrom, dropbear) | R28, R29 | TODO | clean build → `qemu-efi-test.sh` PASS; BOOTX64.EFI boots on the box |
 | T04 | Dev workflow doc: serial bridge, test box access, safe-action rules | — | TODO | `docs/dev-workflow.md` |
 

@@ -69,5 +69,6 @@ telnet 127.0.0.1 5555       # guest serial console
 
 ## License
 
-To be decided (T02). Third-party components keep their own licenses: Linux (GPL-2.0), OpenBCM (Broadcom
-license, see its repository), busybox (GPL-2.0), QEMU (GPL-2.0), flashrom (GPL-2.0), dropbear (MIT).
+GPL-2.0-only, see [LICENSE](LICENSE). The repository holds no third-party code; components fetched at build
+time keep their own licenses (Linux, OpenBCM, BusyBox, QEMU, flashrom, …), see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [LICENSES/](LICENSES/).
