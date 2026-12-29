@@ -71,7 +71,7 @@ Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boo
 
 ```sh
 /opt/vm/vm-up.sh            # VyOS VM, mgmt + one NIC per front port (its VF, or virtio on a bridge)
-stty raw -echo; nc 127.0.0.1 5555; stty sane    # guest serial console (see below)
+/opt/vm/console.sh          # guest serial console; Ctrl-X detaches, the VM keeps running
 /opt/vm/vm-down.sh          # clean shutdown (ACPI power button), kills QEMU only after a timeout
 ```
 
@@ -81,9 +81,9 @@ To install VyOS onto the disk: start the VM, log in to the live system, run `ins
 installed system keeps its configuration (`commit`, `save`) across VM and underlay restarts, and updates
 itself from inside the guest (`add system image …`); the underlay is not involved.
 
-Use `nc` in a raw terminal for the console, not `telnet`: telnet sends CR NUL for Enter, and VyOS prompts
-such as `install image` read the NUL as a second, empty answer and abort. In raw mode Ctrl-C and Ctrl-] go
-to the guest; end the session from another shell (`kill` the `nc`). A detach key is T42.
+The guest console is a pty (`/run/vyos-console`) driven by busybox `microcom`: Enter is a plain CR (a
+telnet client sends CR NUL, which VyOS prompts such as `install image` read as an extra empty answer), and
+Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordic layouts).
 
 ## Repository
 
