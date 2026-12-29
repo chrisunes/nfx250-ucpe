@@ -36,3 +36,19 @@ dtag mode xe2,xe3 internal
 # The outer tag exists only on the uplinks to the X552 and uses a private TPID, so customer 0x8100/0x88a8
 # tags are payload to the NIC (VFs with a port VLAN pass them). Must match ixgbe.underlay_tpid (kernel cmdline).
 dtag tpid xe2,xe3 0x9100
+# MAC-based VLAN entries (vlan mac add, T36) are global: allow them only on the uplinks. On a front port a
+# frame carrying a VF's source MAC (a loop, a copy) would be put on that VF's S-VLAN and could loop forever.
+modify PORT 2 1 MAC_BASED_VID_ENABLE=0
+modify PORT 3 1 MAC_BASED_VID_ENABLE=0
+modify PORT 4 1 MAC_BASED_VID_ENABLE=0
+modify PORT 5 1 MAC_BASED_VID_ENABLE=0
+modify PORT 6 1 MAC_BASED_VID_ENABLE=0
+modify PORT 7 1 MAC_BASED_VID_ENABLE=0
+modify PORT 8 1 MAC_BASED_VID_ENABLE=0
+modify PORT 9 1 MAC_BASED_VID_ENABLE=0
+modify PORT 10 1 MAC_BASED_VID_ENABLE=0
+modify PORT 11 1 MAC_BASED_VID_ENABLE=0
+modify PORT 12 1 MAC_BASED_VID_ENABLE=0
+modify PORT 13 1 MAC_BASED_VID_ENABLE=0
+modify PORT 26 1 MAC_BASED_VID_ENABLE=0
+modify PORT 27 1 MAC_BASED_VID_ENABLE=0

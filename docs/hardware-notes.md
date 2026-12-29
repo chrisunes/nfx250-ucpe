@@ -140,6 +140,21 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   device asks the PF to add the VID, which ixgbe refuses for a VF with a port VLAN ("attempted to override
   administratively set VLAN configuration"); and a tag handed to the NIC in the descriptor is replaced by
   the port VLAN in "always insert" mode. Frames the guest tags in software (raw, bridges) pass. See T36.
+- **VF mode with guest VLANs (T36): S-VLAN by source MAC.** `ixgbe.underlay_mac_vlan=1` (patch 0002; runtime
+  writable, applied at the next PF reset): VMVIR = 0 for every VF (the NIC never inserts the S-tag),
+  `DMATXCTL.VT` stays 0x8100 (descriptor tags from the guest go out as normal C-tags), `VLNCTRL.VET` = 0x9100
+  (the S-tag from the switch is still recognised, sorted to the VF and hidden), VF VLAN requests are
+  accepted as a no-op. The switch puts VF frames on their S-VLAN with `vlan mac add MACaddress=<VF MAC>
+  VLan=<S-tag>` (Greyhound `VLAN_MAC` table, key = source MAC only). Tested 2026-12-29: raw frame set both
+  ways 7/7, and a guest-style 8021q sub-interface on the VF (`vconfig add eth3 100`, hardware offload)
+  sends C-tag 100 byte-identical and receives C-tag 100 frames untagged on the sub-interface.
+  - `VLAN_MAC` entries are global. On a front port a frame with a VF's source MAC (here: the loop cable)
+    is put on that VF's S-VLAN and **loops forever** (seen: ~70 kpps on ge2/ge3 until `vlan mac clear`).
+    `vlans.soc` therefore sets `PORT.MAC_BASED_VID_ENABLE=0` on all front ports; only xe2/xe3 use it.
+  - The S-VLAN follows the VF MAC: the guest must keep the MAC the underlay assigned. `trust on` (needed
+    for VF promisc/allmulti) also lets the guest change it, which would break the mapping.
+  - In this mode the PF's own `<uplink>.<S-tag>` interfaces cannot send (their tags go out as 0x8100 and
+    the PF MAC has no S-VLAN), so it is VF-only on that PF, like the vendor stack.
 - Loop tests leave learned test MACs on the wrong ports (`l2 show`); clear them (`l2 clear MACaddress=…`)
   between test runs or unicast is dropped as "same port" (RDBGC0).
 

@@ -1,0 +1,67 @@
+ixgbe: underlay_mac_vlan mode for VFs with a port VLAN (nfx250-ucpe, T36)
+
+The switch assigns the S-VLAN by source MAC on the uplinks, so the NIC must not insert the port VLAN
+on transmit (VMVIR = 0), descriptor tags from the guest keep ethertype 0x8100, and VF VLAN requests
+are accepted. underlay_tpid then only sets VLNCTRL.VET (receive). Both parameters can be changed at
+runtime and apply at the next PF reset. Applies on top of 0001.
+
+SPDX-License-Identifier: GPL-2.0-only
+
+--- a/drivers/net/ethernet/intel/ixgbe/ixgbe_main.c
++++ b/drivers/net/ethernet/intel/ixgbe/ixgbe_main.c
+@@ -159,8 +159,11 @@
+ 
+ #define DEFAULT_MSG_ENABLE (NETIF_MSG_DRV|NETIF_MSG_PROBE|NETIF_MSG_LINK)
+ static unsigned int underlay_tpid;
+-module_param(underlay_tpid, uint, 0444);
++module_param(underlay_tpid, uint, 0644);
+ MODULE_PARM_DESC(underlay_tpid, "Ethertype of the VLAN tag the NIC inserts, strips and filters on (DMATXCTL.VT, VLNCTRL.VET), e.g. 0x9100; 0 = keep 0x8100");
++bool ixgbe_underlay_mac_vlan;
++module_param_named(underlay_mac_vlan, ixgbe_underlay_mac_vlan, bool, 0644);
++MODULE_PARM_DESC(underlay_mac_vlan, "VFs with a port VLAN: never insert it on transmit (the switch assigns the S-VLAN by source MAC), keep 0x8100 for descriptor tags, accept VF VLAN requests");
+ 
+ static int debug = -1;
+ module_param(debug, int, 0);
+@@ -3660,7 +3663,8 @@
+ 			 * carry 0x8100/0x88a8 tags of their own then pass through VFs
+ 			 * with a port VLAN untouched
+ 			 */
+-			dmatxctl = (dmatxctl & 0xffff) | (underlay_tpid << 16);
++			if (!ixgbe_underlay_mac_vlan)
++				dmatxctl = (dmatxctl & 0xffff) | (underlay_tpid << 16);
+ 			vlnctrl = (vlnctrl & 0xffff0000) | (underlay_tpid & 0xffff);
+ 			IXGBE_WRITE_REG(hw, IXGBE_VLNCTRL, vlnctrl);
+ 		}
+--- a/drivers/net/ethernet/intel/ixgbe/ixgbe_sriov.c
++++ b/drivers/net/ethernet/intel/ixgbe/ixgbe_sriov.c
+@@ -972,6 +972,10 @@
+ 	u32 vid = (msgbuf[1] & IXGBE_VLVF_VLANID_MASK);
+ 	u8 tcs = adapter->hw_tcs;
+ 
++	/* customer tags are payload to the NIC in this mode: nothing to filter */
++	if (adapter->vfinfo[vf].pf_vlan && ixgbe_underlay_mac_vlan)
++		return 0;
++
+ 	if (adapter->vfinfo[vf].pf_vlan || tcs) {
+ 		e_warn(drv,
+ 		       "VF %d attempted to override administratively set VLAN configuration\n"
+--- a/drivers/net/ethernet/intel/ixgbe/ixgbe_sriov.h
++++ b/drivers/net/ethernet/intel/ixgbe/ixgbe_sriov.h
+@@ -40,12 +40,17 @@
+ #endif
+ int ixgbe_pci_sriov_configure(struct pci_dev *dev, int num_vfs);
+ 
++extern bool ixgbe_underlay_mac_vlan;
++
+ static inline void ixgbe_set_vmvir(struct ixgbe_adapter *adapter,
+ 				   u16 vid, u16 qos, u32 vf)
+ {
+ 	struct ixgbe_hw *hw = &adapter->hw;
+ 	u32 vmvir = vid | (qos << VLAN_PRIO_SHIFT) | IXGBE_VMVIR_VLANA_DEFAULT;
+ 
++	/* the switch puts VF frames on their S-VLAN; guest tags go out as they are */
++	if (ixgbe_underlay_mac_vlan)
++		vmvir = 0;
+ 	IXGBE_WRITE_REG(hw, IXGBE_VMVIR(vf), vmvir);
+ }
+ 

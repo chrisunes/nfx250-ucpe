@@ -11,13 +11,14 @@ if [ ! -f linux-$V.tar.xz ]; then
 fi
 wget -q -O sha256sums.asc https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
 grep " linux-$V.tar.xz\$" sha256sums.asc | sha256sum -c -
-[ -d linux-$V ] || tar xf linux-$V.tar.xz
+# our kernel patches, applied in order to a pristine tree; the stamp records which set the tree carries
+STAMP=$(cat "$HERE"/patches/*.patch | sha256sum | cut -d' ' -f1)
+if [ ! -d linux-$V ] || [ "$(cat linux-$V/.nfx-patches 2>/dev/null)" != "$STAMP" ]; then
+  rm -rf linux-$V; tar xf linux-$V.tar.xz
+  for p in "$HERE"/patches/*.patch; do patch -d linux-$V -p1 -N -s < "$p" || { echo "patch failed: $p"; exit 1; }; done
+  echo "$STAMP" > linux-$V/.nfx-patches
+fi
 cd linux-$V
-# our kernel patches (idempotent: skipped when already applied)
-for p in "$HERE"/patches/*.patch; do
-  if patch -p1 -N --dry-run -s < "$p" >/dev/null 2>&1; then patch -p1 -N -s < "$p"
-  else patch -p1 -R --dry-run -s < "$p" >/dev/null 2>&1 || { echo "patch does not apply: $p"; exit 1; }; fi
-done
 cp "$HERE/nfx-6.12.config" .config
 # The initramfs is embedded later by build-efi.sh; start without one.
 scripts/config --set-str INITRAMFS_SOURCE ""
