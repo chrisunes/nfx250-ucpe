@@ -91,7 +91,9 @@ Nothing here is copied from vendor firmware or software.
   - Host I2C: one bus, `SMBus I801` (`i2c-0`). PCA954x-style mux at `0x70` (idle `0x00`): channel 0 = PMBus
     regulators `0x60`, `0x62`, `0x71` (do not write); 2 = ge-0/0/10 SFP (`0x50`/`0x51`); 3 = ge-0/0/11 SFP;
     4/5 = the SFP+ cages xe-0/0/12/13; 6 = `0x0c`, temperature sensors `0x49`/`0x4a`; 1, 7 empty. Outside
-    the mux: `0x44`, `0x48`, `0x59`. Note busybox `i2cget`/`i2cset` read numbers as hex.
+    the mux: `0x44`, `0x48`, `0x59`. Note busybox `i2cget`/`i2cset` read numbers as hex. The i801 adapter has
+    no plain I2C transfers (`i2ctransfer`: "adapter does not support I2C transfers"); SMBus byte reads
+    (`i2cdump -r 0x00-0x7f 0 0x50 b`) read a whole SFP page in a few ms (T51).
   - The PHY LED pins carry SFP signals: forcing ge-0/0/11's LED3 low (RDB `0x01e` LED3 = `0xF`) makes the
     module report RX_LOS = 0 (repeatable), so LED3 sits on the RX_LOS line. LED1, LED2, LED4 forced low do not
     release TX_DISABLE.
