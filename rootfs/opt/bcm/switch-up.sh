@@ -10,6 +10,7 @@ insmod /opt/bcm/linux-user-bde.ko || { log "linux-user-bde failed"; exit 1; }
 maj() { awk -v n=$1 '$2==n {print $1}' /proc/devices; }
 [ -c /dev/linux-kernel-bde ] || mknod /dev/linux-kernel-bde c $(maj linux-kernel-bde) 0
 [ -c /dev/linux-user-bde ] || mknod /dev/linux-user-bde c $(maj linux-user-bde) 0
+chmod 600 /dev/linux-kernel-bde /dev/linux-user-bde   # root only (R25)
 
 # bcm.user reads config.bcm and rc.soc from its working dir; further commands go into cmd.in, output into
 # live.log, until sdk-detach.sh ends it once the switch is programmed (T54; nfx.sdk=keep keeps it running).
