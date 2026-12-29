@@ -1,9 +1,10 @@
 # rc.soc for NFX250-LS1 (BCM56063 Greyhound), used by bcm.user from the same folder as config.bcm
 init soc
 init misc
+# MMU init: buffers, thresholds and the ingress/MMU TDM calendars (gh_tdm_cascade). Without it the ingress
+# arbiter keeps its reset value (disabled) and nothing is forwarded (T24).
+init mmu
 init bcm
-# the SDK init leaves the ingress TDM arbiter disabled on this box: program and enable it
-rcload tdm.soc
 linkscan SwPortBitMap=ge0-ge11,xe0-xe3 interval=250000
 # xe2/xe3 (BCM ports 28/29) are 10GBASE-KR backplane links to the X552 (eth1/eth2): needs CL73 autoneg
 port xe2,xe3 if=KR an=on enable=1

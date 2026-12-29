@@ -132,11 +132,13 @@ Nothing here is copied from vendor firmware or software.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
   The BCM5428x/5429x drivers need `phy_port_primary_and_offset_<port>` (primary port in bits 15:8, lane offset in 7:0).
 - **Uplinks**: xe2/xe3 must be `if=KR an=on` (CL73 autoneg) to link with the X552. With autoneg off the link stays down.
-- **Ingress TDM bug**: after `init all` the IPIPE arbiter is left disabled (`IARB_TDM_CONTROL.DISABLE=1`) and
-  `IARB_TDM_TABLE` holds garbage, while `MMU_ARB_TDM_TABLE` is correct. Symptom: MACs count RX, nothing is
-  learned or forwarded in either direction. Workaround: write `gh_tdm_cascade` (96 entries, physical port
-  numbers) into `IARB_TDM_TABLE` and `modreg IARB_TDM_CONTROL TDM_WRAP_PTR=95,DISABLE=0` (`rootfs/opt/bcm/tdm.soc`).
-  Root cause still open (T24).
+- **Ingress TDM (solved, T24)**: the SDK programs the ingress (`IARB_TDM_TABLE`) and MMU TDM calendars in
+  `_soc_greyhound_tdm_init`, which runs from `soc_mmu_init`, i.e. the diag shell's `init mmu`. Our first `rc.soc`
+  had `init soc`, `init misc`, `init bcm` without `init mmu`: `init soc` resets the chip, and
+  `IARB_TDM_CONTROL` then keeps its reset value `0x97` (`DISABLE=1`, `TDM_WRAP_PTR=75`) and nothing is forwarded
+  (MACs count RX, no learning). With `init mmu` the SDK writes `gh_tdm_cascade` itself (96 entries, read back
+  identical to the earlier hand-written `tdm.soc`), the control reads `0xbe` (`DISABLE=0`, `WRAP_PTR=95`), and the
+  MMU buffers get their real setup too (`CFAPCONFIG` 0x3fff). Not an SDK bug; no patch needed.
 - **Per-port S-tag (QinQ), as the vendor stack used**: each front port is an untagged member of its own VLAN with
   that VLAN as PVID; the uplink is a tagged member. `dtag mode <front ports> external` (customer) and
   `dtag mode xe2,xe3 internal` (provider), TPID 0x8100. Without dtag, frames that already carry a tag are
