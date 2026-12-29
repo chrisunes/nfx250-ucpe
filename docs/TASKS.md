@@ -130,7 +130,7 @@ Where the extension changes earlier tasks (apply when those tasks are taken):
 
 | ID | Task | Spec | Status | Acceptance / evidence |
 |----|------|------|--------|-----------------------|
-| T80 | Disk layout design doc: ESP + slot A + slot B (read-only images) + config + VM storage on the internal SSD; sizes; what each holds; how it extends T70 | R32 | TODO | `docs/ab-layout.md` reviewed by owner |
+| T80 | Disk layout design doc: ESP + slot A + slot B (read-only images) + config + VM storage on the internal SSD; sizes; what each holds; how it extends T70 | R32 | NEEDS-OWNER (review) | `docs/ab-layout.md`: 5 partitions (`NFXESP` 128 MiB fallback copy, `NFXA`/`NFXB` 128 MiB FAT32 slots holding the one EFI binary, `NFXCFG` 64 MiB, `NFXVM` rest); the running slot is never mounted; trial boots via UEFI `BootNext` (one boot only) plus the iTCO watchdog, so rollback needs no counter kept across resets; confirm rewrites `BootOrder`; T82 replaces the T70 layout (nothing installed with it yet), so T74 should wait for T82. Box (read-only): the firmware exposes `BootCurrent`/`BootOrder`, no `BootNext` set |
 | T81 | Boot selection with boot counting: systemd-boot + Unified Kernel Images (UKI) with `+N-M` boot-assessment names, or an own EFI chooser; prove the Insyde firmware boots it and keeps the counter across resets | R32, R34 | TODO | QEMU+OVMF, then box: A→B→A switch by flag only |
 | T82 | Installer provisions both slots + config + VM storage (extends T70); running slot mounted read-only | R32, R23, P7 | TODO | P7 AC: both slots listed with versions; config and VM disk survive a slot switch |
 
