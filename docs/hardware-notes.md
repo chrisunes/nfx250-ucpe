@@ -33,9 +33,12 @@ Nothing here is copied from vendor firmware or software.
   by hand, yet a boot without a pick does not take the stick: the firmware does not follow `BootOrder` in its
   default Juniper boot mode. Vendor variables next to the standard ones: `BootType` (one byte, `02` here),
   `JnprBootNext` (2 bytes, `0000`), `JSetup` (8 bytes, zero), plus `RestoreFactoryDefault`, `CustomSecurity`.
-  The likely switch is the setup option **Juniper Boot Mode → UEFI Boot Order** (see secure-boot-unlock.md,
-  step 7); which `BootType` value it stores is not known yet. Standard `BootNext` would only cover reboots
-  the underlay starts itself, not a power cycle, and the Juniper mode may ignore it.
+  **Fix (verified 2026-12-29):** BIOS setup **Juniper Boot Mode → UEFI Boot Order** (see
+  secure-boot-unlock.md, step 7). After that the box boots the stick unattended (fresh boot, no key pressed,
+  underlay up with switch, VFs and uplinks). None of the OS-visible variables changed (`BootType` still `02`,
+  `JSetup` zero, same `BootOrder`): the option lives in a setup variable the firmware does not expose at
+  runtime. With the stick removed the firmware falls through to the next entries (internal SSD); keep it in
+  mind when the stick is pulled.
 - busybox init: the console shell must be bound to the tty (`ttyS0::respawn:/bin/cttyhack /bin/sh -l`);
   `::respawn:-/bin/sh` on `/dev/console` dies at once and the console accepts no input.
 
