@@ -36,7 +36,7 @@ region. Everything is reversible from the firmware's own menu.
   the factory state.
 
 The front-panel ports still need the on-board Broadcom switch programmed to be usable as
-separate interfaces — see [Open problem: the switch](#open-problem-the-switch).
+separate interfaces — see [Open problem: the switch](#open-problem-the-switch-solved-by-this-project).
 
 ---
 
@@ -220,16 +220,18 @@ state.
 
 ---
 
-## Open problem: the switch
+## Open problem: the switch (solved by this project)
 
 The front-panel ports (`ge-0/0/0..11`, `xe-0/0/12..13`) are wired to an **on-board Broadcom
-switch** (BCM56xxx), which connects to the x86 side over **2× Intel X552 10G** links. With the
+switch** (BCM56063), which connects to the x86 side over **2× Intel X552 10G** links. With the
 vendor control plane gone, nothing programs that switch, so a stock OS sees only the two
 10G uplinks, not the individual front ports.
 
-Making each front port appear as its own interface requires programming the Broadcom chip
-(e.g. via an open Broadcom SDK) to place one port per VLAN tag toward the X552 uplinks, then
-splitting those VLANs in the OS. **This part is unsolved here** and is the real remaining work.
+This is what the rest of this repository does: the underlay programs the switch once with the open
+OpenBCM SDK (one private outer VLAN tag per front port toward the X552 uplinks), gives each front port its
+own SR-IOV VF tagged with that port's VLAN, and passes the 14 VFs to the router OS guest, which sees one NIC
+per front port. See the [README](../README.md), [hardware-notes.md](hardware-notes.md) and
+[ssd-install.md](ssd-install.md).
 
 ---
 

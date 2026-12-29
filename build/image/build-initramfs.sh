@@ -5,7 +5,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"; REPO=$(cd "$HERE/../.." && pwd)
 R=$NFX_BUILD/rootfs; O=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/build/linux/user/x86-smp_generic_64-2_6
-rm -rf "$R"; mkdir -p "$R"/{bin,sbin,usr/bin,usr/sbin,etc,proc,sys,dev,run,tmp,root,mnt/usb,opt,cfg}
+rm -rf "$R"; mkdir -p "$R"/{bin,sbin,usr/bin,usr/sbin,etc,proc,sys,dev,run,tmp,root,mnt/usb,opt,cfg,vm}
 cp "$(command -v busybox)" "$R/bin/busybox"; file "$R/bin/busybox" | grep -q static || { echo "busybox must be static"; exit 1; }
 # the root is read-only (R23): make the applet links now, not at boot
 for a in $("$R/bin/busybox" --list-full); do [ -e "$R/$a" ] || ln -s /bin/busybox "$R/$a"; done
@@ -33,7 +33,9 @@ cp "$NFX_BUILD/iproute2-$IPROUTE2_VERSION/ip/ip" "$R/opt/vf/ip"; strip "$R/opt/v
 [ -x "$NFX_BUILD/flashrom-v$FLASHROM_VERSION/build/flashrom" ] && cp "$NFX_BUILD/flashrom-v$FLASHROM_VERSION/build/flashrom" "$R/sbin/"
 # serial console menu, the login shell on ttyS0 (T12)
 cp -r "$REPO/rootfs/opt/menu" "$R/opt/"
-chmod 755 "$R"/opt/bcm/*.sh "$R"/opt/vm/*.sh "$R"/opt/menu/*.sh
+# installer for the internal disk (T70): shell only
+cp -r "$REPO/rootfs/opt/install" "$R/opt/"
+chmod 755 "$R"/opt/bcm/*.sh "$R"/opt/vm/*.sh "$R"/opt/menu/*.sh "$R"/opt/install/*.sh
 
 if [ -n "${NFX_DEV_SSH_PUBKEY:-}" ]; then
   echo "DEV BUILD: adding dropbear + $(cut -d' ' -f1,3 "$NFX_DEV_SSH_PUBKEY")"
