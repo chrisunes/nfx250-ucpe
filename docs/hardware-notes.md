@@ -60,6 +60,8 @@ Nothing here is copied from vendor firmware or software.
   | uplink → X552 `03:00.0` | 28 | xe2 | TSC, **10GBASE-KR** |
   | uplink → X552 `03:00.1` | 29 | xe3 | TSC, **10GBASE-KR** |
 
+  ge-0/0/10 and 11 are 1G optical (SFP) ports (owner, on the front panel); they sit on the BCM54296 like
+  ge-0/0/8/9. Port LEDs: copper LEDs stop soon after the SDK exits, SFP/SFP+ LEDs never light (T59).
   BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
   Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
