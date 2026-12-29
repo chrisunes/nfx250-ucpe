@@ -1,5 +1,5 @@
 # Greyhound-only profile (NFX_OPENBCM_PROFILE=greyhound), appended to Make.local.
-# Built and size-checked; NOT YET TESTED ON THE BOX (switch init with it is pending).
+# Verified on the box (T08): same switch state as the full build.
 # bcm.user stripped: 174 MB (default, all chips) -> 51 MB, gzip 32 MB -> 14 MB.
 
 # Only the chips listed in Make.local (BCM_53400_A0); without this the SDK builds every chip

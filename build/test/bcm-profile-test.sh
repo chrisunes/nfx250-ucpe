@@ -14,7 +14,9 @@ snap() { # $1 = label: port status, VLANs, L2 cache and uplink carrier
 }
 snap before
 # stop the running SDK (only the bcm.user started by switch-up.sh)
-for p in $(ps | awk '/[b]cm.user|[t]ail -f \/run\/bcm\/cmd.in/ {print $1}'); do kill $p; done; sleep 2
+# (match whole command lines: this script's own argument also contains "bcm.user")
+for p in $(ps -o pid,args | awk '$2 ~ /^\/(opt|run)\/bcm\/bcm\.user/ || ($2 == "tail" && $4 == "/run/bcm/cmd.in") {print $1}'); do
+  kill $p; done; sleep 2
 cp "$NEW" $W/bcm.user.test; chmod 755 $W/bcm.user.test; : > $W/cmd.in; : > $W/live.log
 ( cd $W && setsid sh -c 'tail -f /run/bcm/cmd.in | /run/bcm/bcm.user.test' > $W/live.log 2>&1 & )
 i=0; while ! grep -q NFX_SWITCH_READY $W/live.log && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
