@@ -77,7 +77,7 @@ Copy `BOOTX64.EFI` to a FAT32 (GPT) USB stick as `EFI/BOOT/BOOTX64.EFI` and boot
 On the first boot (no admin password yet) the console starts a guided setup: admin password, guest OS found,
 port map (with optional port discovery), VM hardware, switch and guest state, optional install to the on-board
 disk. It can be put off to the next boot and run again from Admin. After that the serial console opens a menu:
-`1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin, `l` underlay log, `q` lock. Admin
+`1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin, `4` underlay log, `q` lock. Admin
 asks for the password and offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM, optics
 feed; kept in `/cfg`), install to the on-board disk, password change, reboot/power off, a recovery root shell,
 port discovery and the setup again. Dev builds

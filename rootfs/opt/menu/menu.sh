@@ -81,7 +81,7 @@ setup() {
   yes_no "  Change the VM hardware now?" n && vmhw
   echo; echo "  5/6 Switch and guest"
   if [ -s /run/ports.map ]; then echo "  The switch was programmed at boot:"; /opt/menu/ports.sh | sed -n '1,18p'
-  else echo "  The switch is not up (see the underlay log, menu l)."; fi
+  else echo "  The switch is not up (see the underlay log, menu 4)."; fi
   case $(guest_state) in
     running)   echo "  The guest is running: menu 1 opens its console.";;
     installed) yes_no "  Start the guest now?" y && /opt/vm/vm-up.sh;;
@@ -120,11 +120,13 @@ lock() {
   read -r _ || sleep 1
 }
 
+# from here on underlay messages go only to /run/nfx.log (menu 4), never over the menu, dev builds too
+[ -L /run/nfx-console ] && ln -sf /dev/null /run/nfx-console
 # once per boot (the menu is restarted by init): put off until the next boot when declined
 [ -s $PW ] || [ -e /run/setup-shown ] || { : > /run/setup-shown; setup; }
 
 while :; do
-  printf '\n  nfx-ucpe  %s\n\n  1) Enter VM serial console\n  2) Port status / optics\n  3) Admin\n  l) Underlay log\n  q) Lock\n' \
+  printf '\n  nfx-ucpe  %s\n\n  1) Enter VM serial console\n  2) Port status / optics\n  3) Admin\n  4) Underlay log\n  q) Lock\n' \
     "$(cut -d' ' -f1 /proc/uptime | cut -d. -f1 | awk '{printf "up %dd %02d:%02d", $1/86400, $1%86400/3600, $1%3600/60}')"
   [ -n "$DEV" ] && printf '  d) DEV BUILD: recovery root shell without password\n'
   printf '\n> '
@@ -133,7 +135,7 @@ while :; do
     1) /opt/vm/console.sh ;;
     2) /opt/menu/ports.sh ;;
     3) auth && admin_menu ;;
-    l|L) echo; tail -n 40 /run/nfx.log 2>/dev/null || echo "(no log yet)" ;;   # plain tail: no pager, no escape
+    4|l|L) echo; tail -n 40 /run/nfx.log 2>/dev/null || echo "(no log yet)" ;;   # plain tail: no pager, no escape
     d) [ -n "$DEV" ] && { echo "DEV BUILD: recovery root shell, 'exit' returns to the menu."; ( trap - INT QUIT TSTP; cd /root; exec /bin/sh -l ); } ;;
     q|Q) lock ;;
     "") ;;

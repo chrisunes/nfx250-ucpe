@@ -10,8 +10,9 @@ cd "$NFX_BUILD/linux-$LINUX_VERSION"
 # ixgbe.underlay_tpid must match "dtag tpid xe2,xe3" in the VLAN setup made by rootfs/opt/bcm/portmap.sh (T35)
 CMD="console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10 ixgbe.underlay_tpid=0x9100"
 [ -n "${NFX_DEV_MGMT:-}" ] && CMD="$CMD nfx.dev.mgmt=$NFX_DEV_MGMT"
-# release images (no NFX_DEV_SSH_PUBKEY): no kernel messages on the console above errors (R17a, T49)
-[ -z "${NFX_DEV_SSH_PUBKEY:-}" ] && CMD="$CMD quiet loglevel=3"
+# no kernel messages on the console above errors (R17a, T49), dev images too (they are on dmesg / over SSH);
+# release images are also quiet during boot
+CMD="$CMD loglevel=3"; [ -z "${NFX_DEV_SSH_PUBKEY:-}" ] && CMD="$CMD quiet"
 # NFX_DATAPATH=vf: one SR-IOV VF per front port instead of host VLAN interfaces + bridges (T31)
 [ "${NFX_DATAPATH:-bridge}" = vf ] && CMD="$CMD nfx.datapath=vf"
 # NFX_KERNEL_ARGS: more options for a test image, e.g. "nfx.sdk=keep" or "nfx.vm=off" (see rootfs/init)
