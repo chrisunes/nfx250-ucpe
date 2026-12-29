@@ -102,6 +102,11 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   - frames to **01:80:c2:00:00:0x** (STP, LACP, LLDP, EAPOL) never reach the NIC: the guest's own **ixgbevf
     driver drops them** (`is_link_local_ether_addr()` in `ixgbevf_xmit_frame_ring`). With passthrough that
     driver runs in the guest kernel (VyOS), which we do not build.
+    **The X552 itself sends them (T27):** with that check made optional (`ixgbevf.allow_link_local=1`,
+    `build/kernel/patches/0003-ixgbevf-allow-link-local.patch`) a VF sends STP, STP with a C-tag, LACP, LLDP
+    and EAPOL byte-identical through the loop in both directions (VF with port VLAN, `spoofchk off`; no
+    ethertype anti-spoof bits set in PFVFSPOOF). So a guest whose ixgbevf carries that patch is fully
+    transparent for L2 control protocols; the underlay needs nothing else.
   - untagged, jumbo 9000, QinQ 0x88a8, broadcast and CDP pass.
 - The VF must be up before its MTU can go above 1500: ixgbevf negotiates the mailbox API (and takes the
   admin MAC) on open.
