@@ -26,7 +26,7 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 
 | ID | Task | Spec | Status | Acceptance / evidence |
 |----|------|------|--------|-----------------------|
-| T10 | Buildroot external tree: static busybox, our kernel config, initramfs, UEFI image; replace the host-busybox and packaged-QEMU stopgaps | R24, R28 | TODO | `make` builds BOOTX64.EFI tens of MB; QEMU test PASS; boots on box |
+| T10 | Buildroot external tree: static busybox, our kernel config, initramfs, UEFI image; replace the host-busybox and packaged-QEMU stopgaps | R24, R28 | TODO (plan in `docs/buildroot-plan.md`; starts after T100) | `make` builds BOOTX64.EFI tens of MB; QEMU test PASS; boots on box |
 | T11 | Read-only root (squashfs, runs from RAM) + detection of a small writable config partition | R23 | TODO | reboot = clean state; config survives reboot |
 | T12 | Serial menu skeleton as the console login shell (Enter VM / Port status / Admin / Lock) | R15, R16, R21 | TODO | P1 AC: menu on serial; `lspci` shows BCM56063 + 2× X552 |
 
@@ -127,7 +127,7 @@ Where the extension changes earlier tasks (apply when those tasks are taken):
 
 | ID | Task | Spec | Status | Acceptance / evidence |
 |----|------|------|--------|-----------------------|
-| T100 | Choose the VMM: cloud-hypervisor vs QEMU `microvm`/minimal q35; must support VFIO VFs, one serial, virtio-blk, UEFI or direct boot for VyOS/OPNsense/RouterOS; record the decision | R37 | TODO | decision note in hardware-notes; each target guest boots |
+| T100 | Choose the VMM: cloud-hypervisor vs QEMU `microvm`/minimal q35; must support VFIO VFs, one serial, virtio-blk, UEFI or direct boot for VyOS/OPNsense/RouterOS; record the decision | R37 | BLOCKED (owner: install a Rust toolchain + musl-tools on the build host; sudo needs a password) | proposal in `docs/vmm-decision.md` (cloud-hypervisor v55.0, CLOUDHV.fd, minimal QEMU as fallback); `build/vmm/build-cloud-hypervisor.sh` written, not run; next: build, then boot the VyOS ISO on the box with no network devices |
 | T101 | Guest gets only VFs + serial + disk (no emulated NICs, no USB/VGA/legacy devices) | R37 | TODO | guest `lspci` lists only those devices |
 | T102 | Confinement: VMM as an unprivileged user, seccomp filter, own namespaces/cgroup, access limited to its VFIO groups, disk and console socket | R38 | TODO | from inside the VMM's context nothing else on the underlay is reachable |
 | T103 | Defense-in-depth check: IOMMU groups isolate each VF; guest DMA attempt outside its range faults | R39, R26 | TODO | P9 AC: guest still has 14 NICs and port/optics features |

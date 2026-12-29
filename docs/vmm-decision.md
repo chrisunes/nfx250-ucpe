@@ -1,0 +1,42 @@
+# VMM choice (T100) — proposal
+
+Status: **proposed, not yet tested on the box.** Needs a Rust toolchain on the build host (see TASKS T100).
+
+## Requirements (SPEC R8, R13, R37–R39)
+
+- KVM, VFIO passthrough of X552 VFs (one per front port, 14), one serial console, one disk.
+- Boots the guests in R13: VyOS, OPNsense/pfSense (FreeBSD), RouterOS CHR — from their own installed disk
+  (UEFI or BIOS boot loader), and from an installer ISO.
+- Minimal device model, seccomp, runs unprivileged and confined (R38).
+- Small and static, so the underlay stays light (`docs/image-size.md`: VMM budget < 6 MB).
+
+## Candidates
+
+| | cloud-hypervisor | QEMU, minimal static build | QEMU `microvm` machine |
+|---|---|---|---|
+| Language / size | Rust, one static binary (upstream ships `cloud-hypervisor-static`) | C, needs a custom `--target-list=x86_64-softmmu` + `--without-default-features` build | same binary as QEMU |
+| VFIO | yes; vfio-pci, also iommufd / vfio-cdev (v52) | yes | microvm has no PCI by default; newer QEMU has a `pcie=on` option (to verify) |
+| Device model | virtio only (net, blk, console, rng, vsock…), no legacy device zoo | anything; must be kept small by config | virtio-mmio, minimal |
+| Firmware | Rust Hypervisor Firmware (small, PVH) or edk2 `CLOUDHV.fd` (UEFI) | SeaBIOS / OVMF | qboot / direct kernel |
+| seccomp | built in, on by default; Landlock sandbox option | `-sandbox on` (coarse) | same |
+| FreeBSD guests (OPNsense) | **to verify** — expected to need `CLOUDHV.fd` | known to work (q35 + OVMF) | unlikely |
+| Installer ISO | as read-only virtio-blk + UEFI firmware | IDE/AHCI CD-ROM or virtio-blk | — |
+
+## Proposal
+
+1. **cloud-hypervisor** as the default VMM: it matches R37/R38 by design (virtio + VFIO only, seccomp built
+   in, one static binary) and fits the size budget.
+2. **Firmware:** edk2 `CLOUDHV.fd` for guests that boot through UEFI (VyOS GRUB-EFI, OPNsense, RouterOS);
+   Rust Hypervisor Firmware only if a guest boots with it and it saves real space.
+3. **Fallback:** a minimal static QEMU (q35, KVM only, virtio + vfio-pci, no TCG, no display/audio/USB) for any
+   guest that does not run under cloud-hypervisor. Only built if T100 testing shows it is needed.
+4. **Emulated NICs disappear** once VF passthrough works (T30–T32): the guest gets only VFs + serial + disk (R37).
+   Until then the bridge/virtio path stays, and cloud-hypervisor supports it too (`--net tap=…`).
+
+## Test plan (when the toolchain is available)
+
+1. `build/vmm/build-cloud-hypervisor.sh` → static binary; record its size in `docs/image-size.md`.
+2. On the box, with **no network devices** (nothing reaches the front ports): boot the VyOS ISO
+   (read-only virtio-blk) with `CLOUDHV.fd`, serial to a file; expect the VyOS login prompt.
+3. Same with an OPNsense and a RouterOS CHR image downloaded and verified by the owner.
+4. With VFs (after T31): pass 14 VFs, check the guest sees them in port order.
