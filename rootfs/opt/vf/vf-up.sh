@@ -53,6 +53,8 @@ echo "$MAP" | while read name stag pf vf; do
   i=$((i+1))
 done
 log "14 VFs ready (one per front port, not bound on the host), map in /run/nfx-ports"
+# last switch command done: the SDK hands the chip to the hardware and exits (T54)
+/opt/bcm/sdk-detach.sh
 # front-port link -> VF link (T50)
 setsid /opt/vf/linkwatch.sh > /dev/null 2>&1 < /dev/null &
 # guest (R19): start it if one is installed

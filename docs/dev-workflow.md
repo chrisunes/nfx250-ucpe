@@ -55,7 +55,8 @@ The host key changes on every boot (the underlay keeps no state), hence the two 
 
 ## The switch shell
 
-`switch-up.sh` leaves the OpenBCM shell running, fed from a file and logging to another:
+By default the OpenBCM shell exits once the switch is programmed (`sdk-detach.sh`, T54). Boot with
+`nfx.sdk=keep` to keep it running, fed from a file and logging to another:
 
 ```sh
 bc() { n=$(wc -l < /run/bcm/live.log); printf "$1\necho DIAG_END\n" >> /run/bcm/cmd.in; sleep 3
@@ -64,8 +65,15 @@ bc "ps"                  # port status
 bc "show c xe2"          # counters of one uplink
 ```
 
-`linkwatch.sh` (VF datapath) also uses this channel and rotates both files at 512 kB; append, never rewrite
-them.
+After the SDK has exited, registers and tables can still be read without resetting the chip: run `bcm.user`
+in a directory that holds only `config.bcm` (no `rc.soc`; the "ERROR loading rc script" line is harmless):
+
+```sh
+mkdir -p /run/bcm2; cp /opt/bcm/config.bcm /run/bcm2/; cd /run/bcm2
+printf 'getreg MMUPORTENABLE\nexit\n' | timeout 60 /opt/bcm/bcm.user
+```
+
+Front-port link without any SDK: `devmem <BAR2 of 01:00.0 + 0x11018> 32` (bit N+2 = ge-0/0/N).
 
 ## The guest
 

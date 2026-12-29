@@ -11,8 +11,8 @@ maj() { awk -v n=$1 '$2==n {print $1}' /proc/devices; }
 [ -c /dev/linux-kernel-bde ] || mknod /dev/linux-kernel-bde c $(maj linux-kernel-bde) 0
 [ -c /dev/linux-user-bde ] || mknod /dev/linux-user-bde c $(maj linux-user-bde) 0
 
-# bcm.user reads config.bcm and rc.soc from its working dir and keeps running; commands go into cmd.in.
-# tail -F and an O_APPEND log let linkwatch.sh rotate cmd.in and truncate live.log (T50).
+# bcm.user reads config.bcm and rc.soc from its working dir; further commands go into cmd.in, output into
+# live.log, until sdk-detach.sh ends it once the switch is programmed (T54; nfx.sdk=keep keeps it running).
 W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; : > $W/live.log; cd $W
 setsid sh -c 'tail -F /run/bcm/cmd.in | /opt/bcm/bcm.user' >> $W/live.log 2>&1 &
 i=0; while ! grep -q NFX_SWITCH_READY $W/live.log 2>/dev/null; do
@@ -34,5 +34,6 @@ for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip l
 for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v mtu $UMTU up; done
 sleep 5
 log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/carrier) (1 = 10G link up); 14 VLAN interfaces made"
+/opt/bcm/sdk-detach.sh     # the SDK hands the chip to the hardware and exits (T54)
 # guest (R19): start it if one is installed
 /opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null

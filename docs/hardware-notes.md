@@ -96,13 +96,28 @@ Nothing here is copied from vendor firmware or software.
   `/proc/net/vlan/*` "total frames transmitted"), i.e. into the customer's network. The underlay kernel is
   built without IPv6; VLAN, bridge and tap interfaces carry no addresses.
 - `bcm.user` reads `config.bcm` and `rc.soc` from its working directory. Kept alive with
-  `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`.
+  `tail -F cmd.in | bcm.user` so commands can be appended to `cmd.in`, until `sdk-detach.sh` ends it (T54).
+  Started in a directory with `config.bcm` only, it attaches without resetting the chip: a read-only probe.
+- **Ports that are link-down when the SDK exits must be re-enabled first (T54).** SW linkscan's link-down
+  handling disables more than the MAC (COMMAND_CONFIG / XLMAC_CTRL reset): it also clears the port's bit in
+  `MMUPORTENABLE` (seen: `0x33ffc065` with ge4-ge11 down), resets the RX FIFO and stops the PHY, and
+  `EPC_LINK_BMAP` holds only up ports. Hand-set registers were tried but those tests also had the port's VF
+  left in `state disable` (see below), so they prove nothing either way. What is verified: take the front
+  ports out of linkscan (`linkscan ... HwPortBitMap=none`, ports not in SW either): the SDK then enables
+  each port fully as link-forced (MAC, MMU bit, out of reset). Doing so also clears the CMIC MIIM scanner, so the three words
+  hardware linkscan had set are saved before and written back after (BAR2 + 0x11000 + `0x008` control,
+  `0x00c` enable, `0x03c` scan-port bitmap `0x14003ffc`). The CMIC then keeps the link bitmap at
+  BAR2 + `0x11018` current in hardware (bit N+2 = ge-0/0/N; bits 26/28 = xe-0/0/12/13 per the scan map, not
+  checked with optics). BAR0 is 32 kB only and reads `0xffffffff` there.
+- **The VF's link state must be "auto" for traffic.** ixgbe VF `state disable` drops everything. T54's
+  test with the full sequence failed until the ge4 VF, left disabled by a stopped `linkwatch.sh`, was set
+  to `auto`; then ping over the port, down at SDK exit, went through at once.
 - **The chip forwards on its own after the SDK exits (T20).** `exit` in the shell ends `bcm.user` without
   resetting the chip: VF ↔ VF ping across the loop cable ge-0/0/2 ↔ ge-0/0/3 kept 5/5 at 5 s and 70 s, both
   10G-KR uplinks stayed up. A 1G copper port that loses its cable comes back by itself when it is plugged in
   again (7 s of loss, no SDK running): the PHY and MAC renegotiate in hardware. Not tested: a link partner at
-  another speed (10/100 M). Without the SDK its linkscan does not run and the MAC is not reconfigured, so
-  such a port probably passes no traffic until the SDK runs again.
+  another speed (10/100 M). Without the SDK the MAC is not reconfigured for another speed, so such a port
+  probably passes no traffic.
 
 ## X552 SR-IOV VFs (T30)
 
