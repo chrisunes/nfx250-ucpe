@@ -3,24 +3,29 @@
 #   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh) or else a virtio NIC on a host bridge.
 #   Guest NIC numbers match the front ports: eth0..eth11 = ge-0/0/0..11, eth12/eth13 = xe-0/0/12/13 (guest
 #   PCI slots 0x3..0x10 in port order), eth14 = mgmt (slot 0x11, bridged with the I210 mgmt port)
-#   Disk and ISO live on the boot stick in /vyos (FAT32). The internal Junos disk is never touched.
+#   Disk and ISO live in vyos/ on the installed disk's guest partition (/vm, T70), else on the boot stick.
 #   Console: /opt/vm/console.sh (busybox microcom on the guest's pty; Ctrl-X detaches, works on any keyboard
-#   layout). QEMU monitor on 127.0.0.1:5556. Stop cleanly: /opt/vm/vm-down.sh
-log() { echo "nfx-vm: $*" > /dev/console; echo "nfx-vm: $*"; }
+#   layout). QEMU monitor on the FIFOs /run/vyos-mon.in/.out (no socket). Stop cleanly: /opt/vm/vm-down.sh
+log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; echo "nfx-vm: $*"; }
 Q=${Q:-/opt/qemu}
 LD="$Q/lib/ld-linux-x86-64.so.2 --library-path $Q/lib"
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VyOS VM already running"; exit 0; }
 
-# Boot stick: removable disk holding EFI/BOOT/BOOTX64.EFI
-U=/mnt/usb; mkdir -p $U
-if [ ! -e $U/EFI/BOOT/BOOTX64.EFI ]; then
-  for b in /sys/block/sd*; do [ "$(cat $b/removable)" = 1 ] || continue
-    for p in /dev/$(basename $b)1 /dev/$(basename $b); do
-      mount -t vfat -o rw,noatime $p $U 2>/dev/null || continue
-      [ -e $U/EFI/BOOT/BOOTX64.EFI ] && break 2; umount $U; done; done
+if grep -q ' /vm ' /proc/mounts; then
+  V=/vm/vyos
+else
+  # Boot stick: removable disk holding EFI/BOOT/BOOTX64.EFI
+  U=/mnt/usb; mkdir -p $U
+  if [ ! -e $U/EFI/BOOT/BOOTX64.EFI ]; then
+    for b in /sys/block/sd*; do [ "$(cat $b/removable)" = 1 ] || continue
+      for p in /dev/$(basename $b)1 /dev/$(basename $b); do
+        mount -t vfat -o rw,noatime $p $U 2>/dev/null || continue
+        [ -e $U/EFI/BOOT/BOOTX64.EFI ] && break 2; umount $U; done; done
+  fi
+  [ -e $U/EFI/BOOT/BOOTX64.EFI ] || { log "no guest storage: neither /vm nor the boot stick"; exit 1; }
+  V=$U/vyos
 fi
-[ -e $U/EFI/BOOT/BOOTX64.EFI ] || { log "boot stick not found"; exit 1; }
-V=$U/vyos; mkdir -p $V
+mkdir -p $V
 DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
 # vm-up.sh auto (started at boot once the datapath is up): only a guest that is installed on its disk
 # (> 64 MB used) starts by itself; an empty disk would only boot the installer ISO.
@@ -78,11 +83,16 @@ ip link set vmgmt up
 NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
 
 CD=""; [ -n "$ISO" ] && CD="-drive file=$ISO,media=cdrom,readonly=on,if=ide"
-$LD $Q/bin/qemu-system-x86_64 -name vyos -machine q35,accel=kvm -cpu host -smp 4 -m 4096 \
+# QEMU monitor on a pair of FIFOs, not a socket: the underlay listens on nothing (R20, T60). vm-down.sh writes
+# commands to /run/vyos-mon.in and drains /run/vyos-mon.out.
+rm -f /run/vyos-mon.in /run/vyos-mon.out; mkfifo -m 600 /run/vyos-mon.in /run/vyos-mon.out
+. /opt/vm/vm-conf.sh   # vCPUs, topology and RAM from /cfg/vm.conf or the host defaults (T48)
+HW=$(vm_qemu_args); log "guest hardware: $HW"
+$LD $Q/bin/qemu-system-x86_64 -name vyos -machine q35,accel=kvm -cpu host $HW \
   -nodefaults -display none -L $Q/share -boot order=cd,menu=off \
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial pty \
-  -monitor telnet:127.0.0.1:5556,server=on,wait=off,nodelay=on \
+  -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
   $NET -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
   || { log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an

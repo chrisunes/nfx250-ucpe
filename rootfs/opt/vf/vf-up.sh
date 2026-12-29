@@ -8,7 +8,7 @@
 # Writes /run/nfx-ports: <index> <front port> <S-tag> <PF netdev> <VF> <VF PCI address> <MAC>
 # Everything lives in RAM; a reboot undoes it. See docs/hardware-notes.md, "X552 SR-IOV VFs".
 IP=/opt/vf/ip; W=/run/bcm
-log() { echo "nfx-vf: $*" > /dev/console; }
+log() { echo "nfx-vf: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 nic() { for n in /sys/class/net/*; do [ "$(basename "$(readlink -f $n/device 2>/dev/null)" 2>/dev/null)" = "$1" ] && basename $n; done; }
 PA=0000:03:00.0; PB=0000:03:00.1; UA=$(nic $PA); UB=$(nic $PB)
 [ -n "$UA" ] && [ -n "$UB" ] && [ -x $IP ] || { log "X552 ports or $IP missing"; exit 1; }

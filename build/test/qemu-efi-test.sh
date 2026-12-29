@@ -18,6 +18,13 @@ QP=$!
 for i in $(seq 1 $((T-10))); do grep -aq "Enter VM serial console" "$E/serial.log" 2>/dev/null && break; sleep 1; done
 sleep 3; kill $QP 2>/dev/null
 grep -a -E "nfx-ucpe|nfx-switch|Kernel command line|Kernel panic|Oops|BUG" "$E/serial.log" | cut -c1-150
+# NFX_TEST_RELEASE=1: a release image (T49/T60) must show the menu and nothing from the underlay on the console
+if [ -n "${NFX_TEST_RELEASE:-}" ]; then
+  echo "console lines before the menu: $(sed -n '/Enter VM serial console/q;p' "$E/serial.log" | grep -ac .)"
+  grep -aq "1) Enter VM serial console" "$E/serial.log" && ! grep -aq -E "nfx-(ucpe|switch|vf|vm|link):|Kernel panic|Oops" "$E/serial.log" \
+    && echo "PASS (release) after ${i}s" || { echo FAIL; exit 1; }
+  exit 0
+fi
 grep -aq "nfx-ucpe: READY" "$E/serial.log" && ! grep -aq -E "Kernel panic|Oops" "$E/serial.log" \
   && grep -aq "root read-only" "$E/serial.log" && grep -aq "1) Enter VM serial console" "$E/serial.log" && grep -aq -E "config: /dev/sd[a-z]+ \(NFXCFG\)" "$E/serial.log" \
   && echo "PASS after ${i}s" || { echo FAIL; exit 1; }

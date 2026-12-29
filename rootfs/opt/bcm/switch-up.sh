@@ -1,7 +1,7 @@
 #!/bin/sh
 # switch-up.sh: bring up the NFX250 BCM56063 switch with OpenBCM and the per-port VLAN interfaces.
 # Started in the background by /init. Everything lives in RAM; a reboot undoes it.
-log() { echo "nfx-switch: $*" > /dev/console; }
+log() { echo "nfx-switch: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 D=/sys/bus/pci/devices/0000:01:00.0
 [ "$(cat $D/device 2>/dev/null)" = "0xb063" ] || { log "no BCM56063 at 01:00.0, skipped"; exit 0; }
 
@@ -17,7 +17,7 @@ W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.i
 setsid sh -c 'tail -F /run/bcm/cmd.in | /opt/bcm/bcm.user' >> $W/live.log 2>&1 &
 i=0; while ! grep -q NFX_SWITCH_READY $W/live.log 2>/dev/null; do
   i=$((i+1)); [ $i -gt 120 ] && { log "rc.soc did not finish in 120 s, see $W/live.log"; exit 1; }; sleep 1; done
-grep -i -E "error|fail" $W/live.log | head -5 > /dev/console
+grep -i -E "error|fail" $W/live.log | head -5 | tee -a /run/nfx.log > /run/nfx-console
 log "switch up after ${i}s"
 
 # Host side: X552 ports by PCI address, one VLAN interface per front port

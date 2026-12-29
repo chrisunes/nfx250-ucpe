@@ -12,5 +12,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 "$HERE/qemu/package-qemu.sh"
 "$HERE/image/build-initramfs.sh"
 "$HERE/image/build-efi.sh"
-"$HERE/test/qemu-efi-test.sh"
+# a release image (no dev SSH key) keeps the console quiet: test it as such (T49)
+if [ -n "${NFX_DEV_SSH_PUBKEY:-}" ]; then "$HERE/test/qemu-efi-test.sh"; else NFX_TEST_RELEASE=1 "$HERE/test/qemu-efi-test.sh"; fi
 "$HERE/test/check-no-identity.sh"

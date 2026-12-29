@@ -1,6 +1,7 @@
 #!/bin/busybox sh
 # nfx250-ucpe underlay /init, run by stage1-init on the read-only root (squashfs in RAM, R23). Writable:
-# /run and /tmp (RAM, gone at reboot) and the config area /cfg (kept). Never touches the internal disk.
+# /run and /tmp (RAM, gone at reboot), the config area /cfg and the guest storage /vm (kept). An internal disk
+# is used only after install-disk.sh has made it ours; otherwise it is never touched.
 # Brings up the switch from /opt/bcm in the background (boot with nfx.noswitch to skip).
 # Kernel command line options:
 #   nfx.noswitch              do not program the switch
@@ -14,7 +15,10 @@ mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts
 mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs -o mode=1777 tmpfs /tmp
 hostname nfx-ucpe; ip link set lo up
-log() { echo "nfx-ucpe: $*" > /dev/console; }
+# Underlay messages (all nfx-* scripts) go to /run/nfx.log, readable from the menu; dev builds (dropbear in the
+# image) also print them on the console, release builds keep the console quiet (R17a, T49).
+if [ -x /bin/dropbear ]; then ln -s /dev/console /run/nfx-console; else ln -s /dev/null /run/nfx-console; fi
+log() { echo "nfx-ucpe: $*" | tee -a /run/nfx.log > /run/nfx-console; }
 arg() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | tail -1; }
 log "kernel $(uname -r) up, root read-only"
 
@@ -28,15 +32,22 @@ for b in /sys/block/sd*; do [ "$(cat $b/removable 2>/dev/null)" = 1 ] || continu
     mount -t vfat -o rw,noatime $p /mnt/usb 2>/dev/null || continue
     [ -e /mnt/usb/EFI/BOOT/BOOTX64.EFI ] && break 2; umount /mnt/usb; done; done
 # Config area /cfg (kept across reboots): a partition labelled NFXCFG (vfat or ext4), else nfx-config/ on the
-# boot stick. The internal (non-removable) disk is never used until the installer (T70) owns it.
-C=$(findfs LABEL=NFXCFG 2>/dev/null); d=${C#/dev/}; d=${d%%[0-9]*}
-if [ -n "$C" ] && [ "$(cat /sys/block/$d/removable 2>/dev/null)" = 1 ] && { mount -t ext4 -o rw,noatime $C /cfg 2>/dev/null || mount -t vfat -o rw,noatime,flush $C /cfg; }; then
+# boot stick. An internal (non-removable) disk is used only once the installer (T70, install-disk.sh) owns it:
+# its NFXCFG then sits on the same disk as an NFXESP partition.
+disk() { d=${1#/dev/}; [ -e /sys/class/block/$d/partition ] && basename "$(readlink -f /sys/class/block/$d/..)"; }
+ours() { [ -n "$1" ] || return 1; o=$(disk $1); e=$(findfs LABEL=NFXESP 2>/dev/null)
+  [ "$(cat /sys/block/${o:-${1#/dev/}}/removable 2>/dev/null)" = 1 ] || { [ -n "$o" ] && [ -n "$e" ] && [ "$o" = "$(disk $e)" ]; }; }
+C=$(findfs LABEL=NFXCFG 2>/dev/null)
+if ours "$C" && { mount -t ext4 -o rw,noatime $C /cfg 2>/dev/null || mount -t vfat -o rw,noatime,flush $C /cfg; }; then
   log "config: $C (NFXCFG)"
 elif grep -q ' /mnt/usb ' /proc/mounts && mkdir -p /mnt/usb/nfx-config && mount --bind /mnt/usb/nfx-config /cfg; then
   log "config: nfx-config/ on the boot stick"
 else
   log "config: none found, settings are not kept"
 fi
+# Guest storage /vm: the installed disk's NFXVM partition; without it vm-up.sh uses vyos/ on the boot stick.
+V=$(findfs LABEL=NFXVM 2>/dev/null)
+ours "$V" && mount -t ext4 -o rw,noatime $V /vm && log "guest storage: $V (NFXVM)"
 
 # Keep the Intel TCO watchdog fed if the firmware or a previous OS armed it.
 [ -c /dev/watchdog ] && { watchdog -T 60 -t 10 /dev/watchdog && log "watchdog fed"; }
@@ -48,7 +59,7 @@ fi
 # vm-up.sh) sits on the mgmt LAN with an address of its own (T55). The bridge keeps the I210's MAC, so adding
 # the tap does not change it. The underlay itself has an address on it only in dev builds (nfx.dev.mgmt);
 # otherwise it sends nothing there (no IPv6, no STP).
-MG=""; IP=$(arg nfx.dev.mgmt)
+MG=""; IP=""; [ -x /bin/dropbear ] && IP=$(arg nfx.dev.mgmt)   # release images (no dropbear) ignore it (R20)
 for n in /sys/class/net/*; do
   [ "$(basename "$(readlink -f "$n/device" 2>/dev/null)" 2>/dev/null)" = "0000:08:00.0" ] && MG=$(basename "$n"); done
 grep -q nfx.test=qemu /proc/cmdline && { MG=eth0; IP=10.0.2.15/24; }

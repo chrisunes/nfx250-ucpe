@@ -13,7 +13,7 @@
 #  4. bcm.user exits.
 # Boot with nfx.sdk=keep to keep the SDK shell (cmd.in / live.log) for debugging; step 1 still runs.
 W=/run/bcm
-log() { echo "nfx-switch: $*" > /dev/console; }
+log() { echo "nfx-switch: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 n=0
 sdk() {   # one SDK command, wait until it is done
   n=$((n+1)); m="NFX_DETACH_$n"; start=$(wc -l < $W/live.log)

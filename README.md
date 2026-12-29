@@ -20,9 +20,14 @@ Working on real hardware today (development images):
 - **VF datapath** (`NFX_DATAPATH=vf`): every front port is an X552 SR-IOV VF passed whole to the guest
   (vfio-pci), the host keeps no interface for it. Jumbo 9000, customer C-tags, QinQ and guest VLAN
   sub-interfaces (`vif`) pass; the guest NIC follows the front port's link.
+- All 14 front ports link, the two 1G SFP ports included; the port view shows link plus SFP identity and
+  live DOM (temperature, bias, Tx/Rx power) read over SFF-8472.
+- Serial console menu with a password-gated Admin menu (no default password; guest vCPUs/RAM, VM start/stop,
+  install, reboot); release images keep the console quiet and listen on no network port.
+- Install to the internal SSD ([docs/ssd-install.md](docs/ssd-install.md)), tested in QEMU; the USB stick
+  stays a recovery path.
 
-Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, serial CLI menu, optics agent, hardening,
-install to the internal SSD.
+Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B updates, hardening, more guests.
 
 ## Known limitations
 
@@ -69,11 +74,14 @@ Copy `BOOTX64.EFI` to a FAT32 (GPT) USB stick as `EFI/BOOT/BOOTX64.EFI` and boot
 
 ## Running a guest (current dev flow)
 
-The serial console opens a menu: `1` guest console (Ctrl-X returns), `2` port status, `3` Admin (password:
-T43; dev builds open a root shell), `q` lock. The underlay starts an installed guest at boot by itself.
+The serial console opens a menu: `1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin,
+`l` underlay log, `q` lock. The first time Admin is opened it asks you to set the admin password; after that
+it asks for it. Admin offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM; kept in
+`/cfg`), install to the on-board disk, password change, reboot/power off and a recovery root shell. Dev builds
+also show `d`, a root shell without password. The underlay starts an installed guest at boot by itself.
 
 Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick, then on the underlay
-(menu `3` on a dev build, or SSH):
+(Admin → recovery root shell, menu `d` on a dev build, or SSH on a dev build):
 
 ```sh
 /opt/vm/vm-up.sh            # VyOS VM, mgmt + one NIC per front port (its VF, or virtio on a bridge)
@@ -81,7 +89,7 @@ Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boo
 /opt/vm/vm-down.sh          # clean shutdown (ACPI power button), kills QEMU only after a timeout
 ```
 
-The VM boots its disk (`vyos/vyos.qcow2` on the stick) first and falls back to the ISO while the disk is empty.
+The VM boots its disk (`vyos/vyos.qcow2` on the stick, or in `/vm` once installed on the SSD) first and falls back to the ISO while the disk is empty.
 To install VyOS onto the disk: start the VM, log in to the live system, run `install image`, answer
 **S** (serial) for the console and `/dev/vda` for the disk, then `poweroff` and run `vm-up.sh` again. The
 installed system keeps its configuration (`commit`, `save`) across VM and underlay restarts, and updates
@@ -101,8 +109,9 @@ Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordi
 | `docs/hardware-notes.md` | everything learned about the hardware |
 | `docs/secure-boot-unlock.md` | how to make the box boot your own OS (reversible) |
 | `docs/dev-workflow.md` | working on a real box: console bridge, access, image updates, safe actions |
+| `docs/ssd-install.md` | installing on the internal SSD, updating it, and going back |
 | `build/` | build scripts; fetch and verify all sources |
-| `rootfs/` | underlay init, switch config (`opt/bcm`), VM scripts (`opt/vm`) |
+| `rootfs/` | underlay init, switch config (`opt/bcm`), VF datapath (`opt/vf`), VM scripts (`opt/vm`), menu (`opt/menu`), installer (`opt/install`) |
 | `tools/com-bridge.ps1` | Windows helper that shares the serial console between a person and an agent |
 | `CLAUDE.md` | rules for coding agents working on this repo |
 
