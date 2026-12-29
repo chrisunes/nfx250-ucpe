@@ -15,9 +15,29 @@ Working on real hardware today (development images):
 - OpenBCM programs the BCM56063: all 12 copper ports, 2 SFP+ ports, both 10G-KR uplinks to the X552 NICs,
   one QinQ S-tag per front port.
 - A VyOS guest under KVM sees **15 NICs: mgmt + one per front port**, and front-port traffic reaches it.
+- **VF datapath** (`NFX_DATAPATH=vf`): every front port is an X552 SR-IOV VF passed whole to the guest
+  (vfio-pci), the host keeps no interface for it. Jumbo 9000, customer C-tags, QinQ and guest VLAN
+  sub-interfaces (`vif`) pass; the guest NIC follows the front port's link.
 
-Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, serial CLI menu, SR-IOV VF passthrough,
-link/optics agent, hardening, install to the internal SSD.
+Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, serial CLI menu, optics agent, hardening,
+install to the internal SSD.
+
+## Known limitations
+
+- **No LACP from the guest (both datapaths).** With the VF datapath the guest cannot *send* any frame to
+  `01:80:c2:00:00:0x`: besides LACP that is STP, LLDP and 802.1X. Receiving them works. The NIC and the
+  switch pass them (tested); the guest's own `ixgbevf` driver drops them on purpose. The bridge datapath
+  passes STP, LLDP and 802.1X but never LACP or pause frames (a Linux bridge cannot forward them).
+  If you need LACP, it can be fixed in one of two ways (neither is done):
+  - run a guest kernel whose `ixgbevf` carries
+    [build/kernel/patches/0003-ixgbevf-allow-link-local.patch](build/kernel/patches/0003-ixgbevf-allow-link-local.patch)
+    and boot it with `ixgbevf.allow_link_local=1`. This means patching the router OS's kernel, on every
+    update, unless the change is accepted upstream;
+  - or give the ports that need it a virtio NIC on a host path without a Linux bridge (`tc mirred` between
+    the port's VLAN interface and the guest's tap), which passes every frame but costs host CPU (T38).
+- **VF datapath: keep the MAC the underlay assigned.** The switch puts a VF's frames on the port's S-VLAN by
+  source MAC; a guest that changes the NIC's MAC loses that port.
+- Ethernet pause frames are never forwarded (they end in the first MAC that sees them).
 
 ```
 front ports (14) ──► BCM56063 ── S-tag per port ──► 2× 10G-KR ──► X552 (host)
@@ -50,7 +70,7 @@ Copy `BOOTX64.EFI` to a FAT32 (GPT) USB stick as `EFI/BOOT/BOOTX64.EFI` and boot
 Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick, then on the underlay:
 
 ```sh
-/opt/vm/vm-up.sh            # one bridge per front port, VyOS VM with 15 virtio NICs
+/opt/vm/vm-up.sh            # VyOS VM, mgmt + one NIC per front port (its VF, or virtio on a bridge)
 telnet 127.0.0.1 5555       # guest serial console
 ```
 
