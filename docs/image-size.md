@@ -26,11 +26,18 @@ Any task that changes the image size updates the tables below.
 
 | Item | Now | Target | How (task) |
 |---|---:|---:|---|
-| `bcm.user` | 174 MB raw (51 MB with the Greyhound profile, T08, verified on the box) | < 40 MB raw | make T08 the default, then a phymod SerDes subset (T09) |
+| `bcm.user` | 39.9 MB raw, 9.7 MB gzip (Greyhound profile, default since T09) | < 40 MB raw | done (T08, T09); `-ffunction-sections`/`--gc-sections` not tried yet |
 | VMM incl. libraries | 62 MB raw | < 6 MB | one static minimal VMM (T100), built by Buildroot (T10) |
 | kernel | ≈ 12 MB | < 6 MB | drop unused drivers/filesystems/protocols (T61); IPv6 already gone (T28) |
 | flashrom | 2 MB | 0 in release | dev/unlock image only |
 | compression | gzip | xz or zstd | kernel + initramfs compression (T10) |
-| **`BOOTX64.EFI` release** | **65 MB** | **< 20 MB** | all of the above |
+| **`BOOTX64.EFI` release** | **42.7 MB** (was 65 MB before T09) | **< 20 MB** | all of the above |
+
+## History
+
+| Task | `BOOTX64.EFI` release | initramfs gzip | Change |
+|---|---:|---:|---|
+| T05 | 64 792 064 | ≈ 52 600 000 | baseline (full OpenBCM) |
+| T09 | 42 743 296 | 30 159 866 | Greyhound-only `bcm.user` (174 → 39.9 MB raw) is the default |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

@@ -1,6 +1,6 @@
-# Greyhound-only profile (NFX_OPENBCM_PROFILE=greyhound), appended to Make.local.
-# Verified on the box (T08): same switch state as the full build.
-# bcm.user stripped: 174 MB (default, all chips) -> 51 MB, gzip 32 MB -> 14 MB.
+# Greyhound-only profile (default; NFX_OPENBCM_PROFILE=greyhound), appended to Make.local.
+# Verified on the box (T08, T09): same switch state as the full build.
+# bcm.user stripped: 174 MB (full profile) -> 39.9 MB, gzip 32 MB -> 9.7 MB.
 
 # Only the chips listed in Make.local (BCM_53400_A0); without this the SDK builds every chip
 BCM_PTL_SPT = 1
@@ -10,5 +10,8 @@ FEATURE_LIST = L3 I2C MEM_SCAN EDITLINE
 # Only the PHYs on the board: BCM54282 + BCM54296 (542XX driver) and the internal SerDes
 BCM_PHY_LIST = SERDES 542XX
 EXCLUDE_PHY_8806X = 1
+# phymod: only the SerDes cores this chip has (TSCE needs the EAGLE PMD); libphymod.a 101 -> 16 MB
+export PHYMOD_CHIPS = TSCE EAGLE VIPER QSGMIIE
+PHYMOD_ADD_CFLAGS += -DUSER_DEFINED_PHYMOD_CHIPS -DPHYMOD_TSCE_SUPPORT -DPHYMOD_EAGLE_SUPPORT -DPHYMOD_VIPER_SUPPORT -DPHYMOD_QSGMIIE_SUPPORT
 # No unwind tables (3.4 MB of .eh_frame); the SDK is C and does not use exceptions
 BCM_CFLAGS += -fno-asynchronous-unwind-tables

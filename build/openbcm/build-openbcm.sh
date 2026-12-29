@@ -27,8 +27,9 @@ KFLAGS := $(shell cat $(NFX_KFLAGS))
 endif
 EOF
 cp "$HERE/Make.local" "$S/make/Make.local"
-# NFX_OPENBCM_PROFILE=greyhound: small Greyhound-only build (Make.local.greyhound), not yet the default
-case "${NFX_OPENBCM_PROFILE:-full}" in
+# NFX_OPENBCM_PROFILE: greyhound (default, small Greyhound-only build, Make.local.greyhound)
+# or full (every chip and feature the SDK has; for comparison/debugging only)
+case "${NFX_OPENBCM_PROFILE:-greyhound}" in
   full) ;;
   greyhound) cat "$HERE/Make.local.greyhound" >> "$S/make/Make.local" ;;
   *) echo "unknown NFX_OPENBCM_PROFILE"; exit 1 ;;
