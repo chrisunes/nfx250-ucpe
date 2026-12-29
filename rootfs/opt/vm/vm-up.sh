@@ -1,5 +1,6 @@
 #!/bin/sh
-# vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one virtio NIC per front port.
+# vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one NIC per front port: the port's SR-IOV VF
+#   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh) or else a virtio NIC on a host bridge.
 #   VyOS eth0 = mgmt (host side vmgmt 192.168.200.1/24), eth1..eth12 = ge-0/0/0..11, eth13/eth14 = xe-0/0/12/13
 #   Disk and ISO live on the boot stick in /vyos (FAT32). The internal Junos disk is never touched.
 #   Console: telnet 127.0.0.1 5555 on the host.   Stop: echo quit | nc local socket, or kill $(cat /run/vyos.pid)
@@ -21,12 +22,25 @@ V=$U/vyos; mkdir -p $V
 DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
 [ -e $DISK ] || { $LD $Q/bin/qemu-img create -q -f qcow2 $DISK 3500M && log "created $DISK"; }
 
+NET=""
+if [ -s /run/nfx-ports ]; then
+# VF datapath (nfx.datapath=vf, T32): each front port's VF goes to the guest whole, through vfio-pci, at the
+# same guest PCI slot as the virtio NIC of the bridge path, so VyOS numbers them the same (eth1 = ge-0/0/0).
+# The guest sees an Intel X550 VF (ixgbevf); the host keeps no netdev for it.
+while read i name stag dev vf pci mac; do
+  [ "$(basename "$(readlink /sys/bus/pci/devices/$pci/driver 2>/dev/null)")" = vfio-pci ] || {
+    [ -e /sys/bus/pci/devices/$pci/driver ] && echo $pci > /sys/bus/pci/devices/$pci/driver/unbind
+    echo vfio-pci > /sys/bus/pci/devices/$pci/driver_override; echo $pci > /sys/bus/pci/drivers_probe; }
+  [ "$(basename "$(readlink /sys/bus/pci/devices/$pci/driver 2>/dev/null)")" = vfio-pci ] || { log "vfio-pci bind failed for $name ($pci)"; exit 1; }
+  NET="$NET -device vfio-pci,host=$pci,addr=$(printf 0x%x $((4+i)))"
+done < /run/nfx-ports
+else
 # One bridge per front port: brpN = { <uplink>.<vlan>, tap vpN }
 nic() { for n in /sys/class/net/*; do [ "$(basename $(readlink -f $n/device 2>/dev/null) 2>/dev/null)" = "$1" ] && basename $n; done; }
 U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
 UMTU=${UMTU:-9600}   # underlay MTU, same as switch-up.sh; the guest may use anything up to this
 VLANS="513 512 613 612 713 712 813 812 913 912 1013 1012 1113 1112"   # front port order ge-0/0/0 .. xe-0/0/13
-NET=""; i=0
+i=0
 for v in $VLANS; do
   if [ $((i % 2)) = 0 ]; then up=$U1; else up=$U2; fi
   [ -e /sys/class/net/$up.$v ] || { log "missing $up.$v (switch not up?)"; exit 1; }
@@ -46,6 +60,7 @@ for v in $VLANS; do
   NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((4+i)))"
   i=$((i+1))
 done
+fi
 # mgmt link host <-> VM
 [ -e /sys/class/net/vmgmt ] || { tunctl -t vmgmt >/dev/null; ip addr add 192.168.200.1/24 dev vmgmt; }
 ip link set vmgmt up

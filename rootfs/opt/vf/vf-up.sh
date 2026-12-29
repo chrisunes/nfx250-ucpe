@@ -39,9 +39,10 @@ sleep 3   # the PF resets on sriov_numvfs; the KR uplinks come back within ~5 s
 # guests may ask for VF promisc/allmulti (bridging, LLDP ...): ixgbe allows it only while the PF is promiscuous
 for u in $UA $UB; do $IP link set $u promisc on; done
 
-# Locally administered VF MACs, unique per unit: 02:4e:<last 3 bytes of the I210 mgmt port>:<index>
-# (the X552 ports carry an unprogrammed default MAC on this board, the I210 has the unit's own)
-MG=$(nic 0000:08:00.0); B=$(cut -d: -f4-6 /sys/class/net/${MG:-$UA}/address)
+# Locally administered VF MACs, unique per unit: 02:4e:<3 bytes of a hash of the DMI UUID>:<index>
+# (no NIC on this board carries a programmed MAC under Linux; the vendor stack keeps them elsewhere)
+H=$(cat /sys/class/dmi/id/product_uuid /sys/class/dmi/id/product_serial 2>/dev/null | md5sum)
+B=$(echo $H | cut -c1-2):$(echo $H | cut -c3-4):$(echo $H | cut -c5-6)
 : > /run/nfx-ports; i=0
 echo "$MAP" | while read name stag pf vf; do
   if [ $pf = A ]; then dev=$UA; pci=$PA; else dev=$UB; pci=$PB; fi
