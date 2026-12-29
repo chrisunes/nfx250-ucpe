@@ -47,7 +47,7 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 
 | ID | Task | Spec | Status | Acceptance / evidence |
 |----|------|------|--------|-----------------------|
-| T30 | R9 test: X552 VF with `vlan=<S-tag>` strips/inserts the outer tag and leaves the inner C-tag visible to the guest | R9 | TODO | test script + result in hardware-notes |
+| T30 | R9 test: X552 VF with `vlan=<S-tag>` strips/inserts the outer tag and leaves the inner C-tag visible to the guest | R9 | BLOCKED (owner: patch cable ge-0/0/2 ↔ ge-0/0/3, then OK to run setup/run; creates VFs on the X552) | harness `build/test/vf/` (t30-vf-test.sh, ethraw, static ip from iproute2 6.18.0) built; `check` on the box: 63 VFs per PF, IOMMU groups 17/18, ixgbevf + vfio-pci present, ge2/ge3 down (no cable). Tests 11 frame types: 1500, 9000, C-tag, QinQ, C-tag+MPLS, broadcast, LLDP, STP, LACP, EAPOL, CDP |
 | T31 | 14 VFs balanced over both PFs, `spoofchk off`, `trust on`, MTU +4 | R5–R7 | TODO | `ip link show` matches port map |
 | T32 | Bind VFs to vfio-pci and pass them to the guest; keep the bridge/virtio path as fallback | R8 | TODO | P3 AC: frame on port N arrives only on guest NIC N |
 | T33 | Throughput: 10G in xe-0/0/12 → guest routes → out xe-0/0/13 (iperf3 / traffic generator), virtio-bridge vs VF passthrough; 1G copper ports at line rate | R8 | TODO | numbers per path, 1500 and 64-byte frames, in hardware-notes |
