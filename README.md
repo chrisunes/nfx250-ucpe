@@ -94,6 +94,7 @@ Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordi
 | `docs/TASKS.md` | backlog, one task at a time |
 | `docs/hardware-notes.md` | everything learned about the hardware |
 | `docs/secure-boot-unlock.md` | how to make the box boot your own OS (reversible) |
+| `docs/dev-workflow.md` | working on a real box: console bridge, access, image updates, safe actions |
 | `build/` | build scripts; fetch and verify all sources |
 | `rootfs/` | underlay init, switch config (`opt/bcm`), VM scripts (`opt/vm`) |
 | `tools/com-bridge.ps1` | Windows helper that shares the serial console between a person and an agent |
