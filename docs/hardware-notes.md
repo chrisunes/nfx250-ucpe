@@ -107,8 +107,14 @@ Nothing here is copied from vendor firmware or software.
   each port fully as link-forced (MAC, MMU bit, out of reset). Doing so also clears the CMIC MIIM scanner, so the three words
   hardware linkscan had set are saved before and written back after (BAR2 + 0x11000 + `0x008` control,
   `0x00c` enable, `0x03c` scan-port bitmap `0x14003ffc`). The CMIC then keeps the link bitmap at
-  BAR2 + `0x11018` current in hardware (bit N+2 = ge-0/0/N). Bits 26/28 (xe-0/0/12/13 in the scan map)
-  are no link source: with an SFP+ loop that has no link they read 1, like every unscanned bit above 13.
+  BAR2 + `0x11018` current in hardware (bit N+2 = ge-0/0/N; bit 26 = xe-0/0/12, bit 28 = xe-0/0/13). The
+  SFP+ bits are real (T58): with a loop cable xe-0/0/12 ↔ 13 both read 1 and traffic passed; with one end
+  pulled both went to 0 (`0xFFFFC037` → `0xEBFFC037`) and came back on re-insert, no SDK running. Unscanned
+  bits (14-25, 27, 29-31) read 1 and mean nothing.
+- **SFP+ ports pass traffic with and without the SDK (T58).** SDK software linkscan: xe0/xe1 up 10G SFI;
+  `phy diag xe0 dsc`: signal detect, CDR lock, eye open. VF ↔ VF ping across the loop 5/5 with the SDK
+  running and 5/5 after `sdk-detach.sh` (right after and 30 s later). The SFP+ port LEDs stay dark (T59):
+  LEDs are no sign of link on this box once the SDK has exited.
   BAR0 is 32 kB only and reads `0xffffffff` there.
 - **10/100 M copper links without the SDK (T57).** By default the UniMAC speed is set by software only: with
   the SDK gone, ge-0/0/6 with a 10/100 partner had link but its MAC stayed at 1000 M (`COMMAND_CONFIG`

@@ -3,6 +3,7 @@
 # Copy it to a FAT32 (GPT) USB stick as EFI/BOOT/BOOTX64.EFI.
 #   NFX_DEV_MGMT=<ip>/<len>  DEV BUILDS ONLY: put nfx.dev.mgmt=... on the builtin command line
 #   NFX_DATAPATH=vf          boot into the VF datapath (nfx.datapath=vf); default: bridge
+#   NFX_KERNEL_ARGS="..."    extra builtin kernel options for test images (e.g. nfx.sdk=keep)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
 cd "$NFX_BUILD/linux-$LINUX_VERSION"
@@ -11,6 +12,8 @@ CMD="console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10 ixgbe.underlay_tpid=0
 [ -n "${NFX_DEV_MGMT:-}" ] && CMD="$CMD nfx.dev.mgmt=$NFX_DEV_MGMT"
 # NFX_DATAPATH=vf: one SR-IOV VF per front port instead of host VLAN interfaces + bridges (T31)
 [ "${NFX_DATAPATH:-bridge}" = vf ] && CMD="$CMD nfx.datapath=vf"
+# NFX_KERNEL_ARGS: more options for a test image, e.g. "nfx.sdk=keep" or "nfx.vm=off" (see rootfs/init)
+[ -n "${NFX_KERNEL_ARGS:-}" ] && CMD="$CMD $NFX_KERNEL_ARGS"
 scripts/config --set-str INITRAMFS_SOURCE "$NFX_BUILD/initramfs.cpio.gz" --set-str CMDLINE "$CMD"
 make -s olddefconfig
 make -j"$(nproc)" bzImage > "$NFX_BUILD/kernel-efi.log" 2>&1 || { tail -30 "$NFX_BUILD/kernel-efi.log"; exit 1; }
