@@ -96,8 +96,13 @@ Nothing here is copied from vendor firmware or software.
   `/proc/net/vlan/*` "total frames transmitted"), i.e. into the customer's network. The underlay kernel is
   built without IPv6; VLAN, bridge and tap interfaces carry no addresses.
 - `bcm.user` reads `config.bcm` and `rc.soc` from its working directory. Kept alive with
-  `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`. Whether the chip keeps forwarding after
-  the SDK exits is still to be checked (T20).
+  `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`.
+- **The chip forwards on its own after the SDK exits (T20).** `exit` in the shell ends `bcm.user` without
+  resetting the chip: VF ↔ VF ping across the loop cable ge-0/0/2 ↔ ge-0/0/3 kept 5/5 at 5 s and 70 s, both
+  10G-KR uplinks stayed up. A 1G copper port that loses its cable comes back by itself when it is plugged in
+  again (7 s of loss, no SDK running): the PHY and MAC renegotiate in hardware. Not tested: a link partner at
+  another speed (10/100 M). Without the SDK its linkscan does not run and the MAC is not reconfigured, so
+  such a port probably passes no traffic until the SDK runs again.
 
 ## X552 SR-IOV VFs (T30)
 
