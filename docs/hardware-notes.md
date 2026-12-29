@@ -99,8 +99,18 @@ Nothing here is copied from vendor firmware or software.
     (`0x2000`.., all 0), iProc ChipcommonG/S GPIO (all 0), LPC generic decode `0x0ca0`..`0x0caf` (reads
     `0xff`), and PCH GPIOs (base `0x500`): none changes on SFP removal; driving each high GPIO output
     (16, 18, 24, 28, 29, 32, 36, 58, 72) low for 0.5 s left TX_DISABLE asserted and the box running. PCH GPIO
-    22 and 62 toggle by themselves. No FPGA/CPLD shows on PCI. Not yet looked at: the Super I/O GPIOs (LPC
-    config ports `0x2e`/`0x4e` are decoded; reading them needs an unlock write).
+    22 and 62 toggle by themselves. No FPGA/CPLD shows on PCI.
+  - **Under the vendor OS the module transmits** (ge-0/0/11 laser output 0.265 mW, read 2026-12-29 with the
+    vendor OS booted from the SSD, read-only). That OS is a KVM guest; the hardware belongs to its Linux
+    host, which drives a **memory-mapped FPGA on LPC at `0xfc800000`..`0xfc80ffff`** (`/proc/iomem`
+    `lpc-fpga`; registers only in the first 4 KiB, the rest reads 0). PCH GPIO levels, use-select and
+    direction are identical under both OSes, so TX_DISABLE comes from this FPGA. Next: read the same window
+    from our image (`devmem`) and compare. Offsets `0x100`..`0x17f` and `0x200`..`0x217` hold a copy of the
+    board ID EEPROM (serial, MACs): never record their values.
+- **Front-panel SYS / ALM / MST LEDs** (T66): driven by the same LPC FPGA. FPGA `0x88` reads `0x00110111`
+  with no alarm; pulling the mgmt cable raised a Major alarm in the vendor OS, ALM turned red and `0x88`
+  became `0x00150111` (bit 18), and it went back with the cable. The other nibbles of `0x88` are probably the
+  other LEDs (not yet tested). FPGA `0x90` changes by itself (`0x3939`/`0x393a`).
   BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
   Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
