@@ -1,7 +1,8 @@
 #!/bin/sh
 # vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one NIC per front port: the port's SR-IOV VF
 #   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh) or else a virtio NIC on a host bridge.
-#   VyOS eth0 = mgmt (bridged with the I210 mgmt port), eth1..eth12 = ge-0/0/0..11, eth13/eth14 = xe-0/0/12/13
+#   Guest NIC numbers match the front ports: eth0..eth11 = ge-0/0/0..11, eth12/eth13 = xe-0/0/12/13 (guest
+#   PCI slots 0x3..0x10 in port order), eth14 = mgmt (slot 0x11, bridged with the I210 mgmt port)
 #   Disk and ISO live on the boot stick in /vyos (FAT32). The internal Junos disk is never touched.
 #   Console: /opt/vm/console.sh (busybox microcom on the guest's pty; Ctrl-X detaches, works on any keyboard
 #   layout). QEMU monitor on 127.0.0.1:5556. Stop cleanly: /opt/vm/vm-down.sh
@@ -33,14 +34,14 @@ fi
 NET=""
 if [ -s /run/nfx-ports ]; then
 # VF datapath (nfx.datapath=vf, T32): each front port's VF goes to the guest whole, through vfio-pci, at the
-# same guest PCI slot as the virtio NIC of the bridge path, so VyOS numbers them the same (eth1 = ge-0/0/0).
+# same guest PCI slot as the virtio NIC of the bridge path, so VyOS numbers them the same (eth0 = ge-0/0/0).
 # The guest sees an Intel X550 VF (ixgbevf); the host keeps no netdev for it.
 while read i name stag dev vf pci mac; do
   [ "$(basename "$(readlink /sys/bus/pci/devices/$pci/driver 2>/dev/null)")" = vfio-pci ] || {
     [ -e /sys/bus/pci/devices/$pci/driver ] && echo $pci > /sys/bus/pci/devices/$pci/driver/unbind
     echo vfio-pci > /sys/bus/pci/devices/$pci/driver_override; echo $pci > /sys/bus/pci/drivers_probe; }
   [ "$(basename "$(readlink /sys/bus/pci/devices/$pci/driver 2>/dev/null)")" = vfio-pci ] || { log "vfio-pci bind failed for $name ($pci)"; exit 1; }
-  NET="$NET -device vfio-pci,host=$pci,addr=$(printf 0x%x $((4+i)))"
+  NET="$NET -device vfio-pci,host=$pci,addr=$(printf 0x%x $((3+i)))"
 done < /run/nfx-ports
 else
 # One bridge per front port: brpN = { <uplink>.<vlan>, tap vpN }
@@ -65,7 +66,7 @@ for v in $VLANS; do
   echo 0xfff8 > /sys/class/net/$br/bridge/group_fwd_mask
   ip link set $br mtu $UMTU
   ip link set $up.$v up; ip link set $tap up; ip link set $br up
-  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((4+i)))"
+  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((3+i)))"
   i=$((i+1))
 done
 fi
@@ -74,7 +75,7 @@ fi
 if [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
 else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
-NET="-netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x3 $NET"
+NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
 
 CD=""; [ -n "$ISO" ] && CD="-drive file=$ISO,media=cdrom,readonly=on,if=ide"
 $LD $Q/bin/qemu-system-x86_64 -name vyos -machine q35,accel=kvm -cpu host -smp 4 -m 4096 \

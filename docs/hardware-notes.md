@@ -211,7 +211,9 @@ L2 control protocols (R9). The bridge path passes C-tags; it loses LACP and paus
 
 - QEMU/KVM with vhost-net works on the underlay kernel. With one Linux bridge per front port
   (`<uplink>.<S-tag>` + tap) and virtio NICs in fixed PCI slots, a VyOS rolling guest sees eth0 = mgmt and
-  eth1..eth14 = ge-0/0/0..11, xe-0/0/12..13 in order, and receives front-port traffic.
+  eth1..eth14 = ge-0/0/0..11, xe-0/0/12..13 in order, and receives front-port traffic. A fresh install
+  numbers its NICs in guest PCI slot order; since T56 the ports sit in slots 0x3..0x10 and mgmt in 0x11, so
+  ethN = front port N and eth14 = mgmt. An installed VyOS keeps its names by MAC (`hw-id`), whatever the slot.
 - VyOS rolling ISOs are minisign-signed; key `RWSIhkR/dkM2DSaBRniv/bbbAf8hmDqdbOEmgXkf1RxRoxzodgKcDyGq`
   (docs.vyos.io and `minisign.pub` in vyos/vyos-nightly-build agree).
 - Telnet's `Ctrl-]` escape cannot be typed on a Norwegian keyboard in PuTTY: the CLI detach key must be

@@ -16,6 +16,6 @@ printf '  %-10s %-5s %-6s %s\n' Port Link Speed "Guest NIC"
 i=0; while [ $i -lt 14 ]; do
   if [ $i -lt 12 ]; then p=ge-0/0/$i; b=$((i+2)); sp=1G; else p=xe-0/0/$i; b=$((i == 12 ? 26 : 28)); sp=10G; fi
   if [ $(( (V >> b) & 1 )) = 1 ]; then l=up; else l=down; sp=-; fi
-  printf '  %-10s %-5s %-6s eth%d\n' $p $l $sp $((i+1)); i=$((i+1))
+  printf '  %-10s %-5s %-6s eth%d\n' $p $l $sp $i; i=$((i+1))
 done
 echo; echo "Optics (SFP/DOM): not read yet (optics agent, later task)."
