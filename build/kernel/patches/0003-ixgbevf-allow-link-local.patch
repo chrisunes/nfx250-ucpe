@@ -1,0 +1,31 @@
+ixgbevf: allow_link_local parameter (nfx250-ucpe, T27)
+
+ixgbevf drops every frame to 01:80:c2:00:00:0x before it reaches the NIC, so a guest on a VF cannot
+speak STP, LACP, LLDP or 802.1X. With allow_link_local=1 such frames are sent like any other; whether
+the wire sees them is then up to the PF (spoofchk) and the switch behind it. Default unchanged.
+This is a guest-side patch: on the underlay it is only used by the VF tests.
+
+SPDX-License-Identifier: GPL-2.0-only
+
+--- a/drivers/net/ethernet/intel/ixgbevf/ixgbevf_main.c
++++ b/drivers/net/ethernet/intel/ixgbevf/ixgbevf_main.c
+@@ -4162,6 +4162,10 @@
+ 	return __ixgbevf_maybe_stop_tx(tx_ring, size);
+ }
+ 
++static bool allow_link_local;
++module_param(allow_link_local, bool, 0644);
++MODULE_PARM_DESC(allow_link_local, "Transmit frames to 01:80:c2:00:00:0x (STP, LACP, LLDP, 802.1X); default: drop them");
++
+ static int ixgbevf_xmit_frame_ring(struct sk_buff *skb,
+ 				   struct ixgbevf_ring *tx_ring)
+ {
+@@ -4176,7 +4180,7 @@
+ 	u8 hdr_len = 0;
+ 	u8 *dst_mac = skb_header_pointer(skb, 0, 0, NULL);
+ 
+-	if (!dst_mac || is_link_local_ether_addr(dst_mac)) {
++	if (!dst_mac || (!allow_link_local && is_link_local_ether_addr(dst_mac))) {
+ 		dev_kfree_skb_any(skb);
+ 		return NETDEV_TX_OK;
+ 	}
