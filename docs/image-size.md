@@ -30,7 +30,7 @@ Any task that changes the image size updates the tables below.
 | VMM incl. libraries | 62 MB raw | < 6 MB | one static minimal VMM (T100), built by Buildroot (T10) |
 | kernel | ≈ 12 MB | < 6 MB | drop unused drivers/filesystems/protocols (T61); IPv6 already gone (T28) |
 | flashrom | 2 MB | 0 in release | dev/unlock image only |
-| compression | gzip | xz or zstd | kernel + initramfs compression (T10) |
+| compression | root xz (squashfs, T11), kernel gzip | xz or zstd | kernel compression (T10) |
 | **`BOOTX64.EFI` release** | **42.7 MB** (was 65 MB before T09) | **< 20 MB** | all of the above |
 
 ## History
@@ -39,5 +39,6 @@ Any task that changes the image size updates the tables below.
 |---|---:|---:|---|
 | T05 | 64 792 064 | ≈ 52 600 000 | baseline (full OpenBCM) |
 | T09 | 42 743 296 | 30 159 866 | Greyhound-only `bcm.user` (174 → 39.9 MB raw) is the default |
+| T11 | dev 40 764 928 (was 44 373 504) | 27 534 151 (squashfs xz 26 329 088 inside) | read-only squashfs root (xz) instead of a gzip cpio; RAM holds the compressed root only |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

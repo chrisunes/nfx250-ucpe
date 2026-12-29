@@ -5,9 +5,10 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"; REPO=$(cd "$HERE/../.." && pwd)
 R=$NFX_BUILD/rootfs; O=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/build/linux/user/x86-smp_generic_64-2_6
-rm -rf "$R"; mkdir -p "$R"/{bin,sbin,etc,proc,sys,dev,run,tmp,root,mnt,opt}
+rm -rf "$R"; mkdir -p "$R"/{bin,sbin,usr/bin,usr/sbin,etc,proc,sys,dev,run,tmp,root,mnt/usb,opt,cfg}
 cp "$(command -v busybox)" "$R/bin/busybox"; file "$R/bin/busybox" | grep -q static || { echo "busybox must be static"; exit 1; }
-ln -s /bin/busybox "$R/sbin/init"
+# the root is read-only (R23): make the applet links now, not at boot
+for a in $("$R/bin/busybox" --list-full); do [ -e "$R/$a" ] || ln -s /bin/busybox "$R/$a"; done
 cp "$REPO/rootfs/init" "$R/init"; chmod 755 "$R/init"
 cp "$REPO/rootfs/inittab" "$R/etc/inittab"
 printf 'root:x:0:0:root:/root:/bin/sh\n' > "$R/etc/passwd"; printf 'root:*:0:\n' > "$R/etc/group"; printf '/bin/sh\n' > "$R/etc/shells"
@@ -31,8 +32,14 @@ if [ -n "${NFX_DEV_SSH_PUBKEY:-}" ]; then
   echo "DEV BUILD: adding dropbear + $(cut -d' ' -f1,3 "$NFX_DEV_SSH_PUBKEY")"
   cp "$NFX_BUILD/dropbear-$DROPBEAR_VERSION/dropbearmulti" "$R/bin/"
   for p in dropbear dropbearkey scp; do ln -s dropbearmulti "$R/bin/$p"; done
-  mkdir -p "$R/etc/dropbear" "$R/root/.ssh"; cp "$NFX_DEV_SSH_PUBKEY" "$R/root/.ssh/authorized_keys"
+  # host keys are made at each boot (dropbear -R) in RAM
+  ln -s /run/dropbear "$R/etc/dropbear"; mkdir -p "$R/root/.ssh"; cp "$NFX_DEV_SSH_PUBKEY" "$R/root/.ssh/authorized_keys"
   chmod 700 "$R/root" "$R/root/.ssh"; chmod 600 "$R/root/.ssh/authorized_keys"
 fi
-cd "$R"; find . | cpio -o -H newc --owner=0:0 2>/dev/null | gzip -9 > "$NFX_BUILD/initramfs.cpio.gz"
-ls -l "$NFX_BUILD/initramfs.cpio.gz"
+# R23: the root above becomes a read-only squashfs; the initramfs holds only it, busybox and stage1-init
+mksquashfs "$R" "$NFX_BUILD/root.sqfs" -comp xz -all-root -noappend -no-xattrs -mkfs-time 0 -all-time 0 -quiet -no-progress
+I=$NFX_BUILD/initramfs; rm -rf "$I"; mkdir -p "$I"/{bin,proc,dev,newroot}
+cp "$R/bin/busybox" "$I/bin/"; cp "$REPO/rootfs/stage1-init" "$I/init"; chmod 755 "$I/init"; cp "$NFX_BUILD/root.sqfs" "$I/"
+# root.sqfs is xz already: no second compression
+cd "$I"; find . | cpio -o -H newc --owner=0:0 2>/dev/null | gzip -1 > "$NFX_BUILD/initramfs.cpio.gz"
+ls -l "$NFX_BUILD/root.sqfs" "$NFX_BUILD/initramfs.cpio.gz"

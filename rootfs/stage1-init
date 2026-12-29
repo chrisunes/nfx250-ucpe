@@ -1,0 +1,11 @@
+#!/bin/busybox sh
+# Stage 1 (the initramfs): mount the read-only underlay root, a squashfs kept in RAM, and switch to it (R23).
+# switch_root empties the initramfs; root.sqfs stays in memory because the loop device holds it open.
+B=/bin/busybox
+$B mount -t proc proc /proc; $B mount -t devtmpfs dev /dev
+if ! $B mount -t squashfs -o ro,loop /root.sqfs /newroot; then
+  echo "nfx-ucpe: cannot mount the root image, emergency shell" > /dev/console
+  exec $B sh < /dev/console > /dev/console 2>&1
+fi
+$B umount /dev; $B umount /proc
+exec $B switch_root /newroot /init

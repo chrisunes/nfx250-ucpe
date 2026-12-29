@@ -1,5 +1,6 @@
 #!/bin/busybox sh
-# nfx250-ucpe underlay /init (RAM-only). Touches no disk.
+# nfx250-ucpe underlay /init, run by stage1-init on the read-only root (squashfs in RAM, R23). Writable:
+# /run and /tmp (RAM, gone at reboot) and the config area /cfg (kept). Never touches the internal disk.
 # Brings up the switch from /opt/bcm in the background (boot with nfx.noswitch to skip).
 # Kernel command line options:
 #   nfx.noswitch              do not program the switch
@@ -7,14 +8,34 @@
 #   nfx.vm=off                do not start the installed guest at boot (default: start it once the ports are up)
 #   nfx.dev.mgmt=<ip>/<len>   DEV BUILDS ONLY: address the I210 mgmt port and start key-only SSH on it
 #   nfx.test=qemu             QEMU smoke test (first NIC is mgmt, 10.0.2.15/24)
-/bin/busybox --install -s /bin
-export PATH=/bin:/sbin
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev
-mkdir -p /dev/pts /run /tmp; mount -t devpts devpts /dev/pts; mount -t tmpfs tmpfs /run
+mkdir -p /dev/pts; mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs -o mode=1777 tmpfs /tmp
 hostname nfx-ucpe; ip link set lo up
 log() { echo "nfx-ucpe: $*" > /dev/console; }
 arg() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | tail -1; }
-log "kernel $(uname -r) up"
+log "kernel $(uname -r) up, root read-only"
+
+# Boot stick (removable disk with EFI/BOOT/BOOTX64.EFI) at /mnt/usb: guest disk, config fallback.
+# USB disks appear a few seconds after the kernel is up: wait up to 10 s for a removable disk's partitions.
+i=0; while [ $i -lt 20 ]; do
+  for b in /sys/block/sd*; do [ "$(cat $b/removable 2>/dev/null)" = 1 ] && [ "$(cat $b/size)" != 0 ] && break 2; done
+  i=$((i+1)); sleep 0.5; done; sleep 1
+for b in /sys/block/sd*; do [ "$(cat $b/removable 2>/dev/null)" = 1 ] || continue
+  for p in /dev/$(basename $b)1 /dev/$(basename $b); do
+    mount -t vfat -o rw,noatime $p /mnt/usb 2>/dev/null || continue
+    [ -e /mnt/usb/EFI/BOOT/BOOTX64.EFI ] && break 2; umount /mnt/usb; done; done
+# Config area /cfg (kept across reboots): a partition labelled NFXCFG (vfat or ext4), else nfx-config/ on the
+# boot stick. The internal (non-removable) disk is never used until the installer (T70) owns it.
+C=$(findfs LABEL=NFXCFG 2>/dev/null); d=${C#/dev/}; d=${d%%[0-9]*}
+if [ -n "$C" ] && [ "$(cat /sys/block/$d/removable 2>/dev/null)" = 1 ] && { mount -t ext4 -o rw,noatime $C /cfg 2>/dev/null || mount -t vfat -o rw,noatime,flush $C /cfg; }; then
+  log "config: $C (NFXCFG)"
+elif grep -q ' /mnt/usb ' /proc/mounts && mkdir -p /mnt/usb/nfx-config && mount --bind /mnt/usb/nfx-config /cfg; then
+  log "config: nfx-config/ on the boot stick"
+else
+  log "config: none found, settings are not kept"
+fi
 
 # Keep the Intel TCO watchdog fed if the firmware or a previous OS armed it.
 [ -c /dev/watchdog ] && { watchdog -T 60 -t 10 /dev/watchdog && log "watchdog fed"; }
@@ -31,6 +52,7 @@ if [ -n "$MG" ] && [ -n "$IP" ]; then
   ip link set "$MG" up; ip addr add "$IP" dev "$MG"
   log "mgmt $MG $IP"
   if [ -x /bin/dropbear ] && [ -s /root/.ssh/authorized_keys ]; then
+    mkdir -p /run/dropbear   # /etc/dropbear links here: host keys live in RAM
     dropbear -R -s -p "${IP%/*}:22" 2>/run/dropbear.log; log "dropbear rc=$? (key-only, dev build)"
   fi
 fi
