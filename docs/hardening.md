@@ -16,6 +16,7 @@ Legend: **green** = holds and was checked; **amber** = holds with a known gap; *
 | R25 | Unused kernel features off; BDE/KNET nodes root-only | green | `/dev/linux-kernel-bde` and `/dev/linux-user-bde` mode 600 (set by `switch-up.sh`); `/dev/mem` 600; no KNET module. `kptr_restrict=2`, `dmesg_restrict=1`, `unprivileged_bpf_disabled=2` set by `/init`. Kernel trimmed to 1350 built-in options: no sound, wireless, network filesystems, debugfs, kprobes/ftrace, SysRq, kexec, VT, netfilter or audit (T61) |
 | R26 | IOMMU isolation guest ↔ underlay | green | `intel_iommu=on iommu=pt`, DMAR + interrupt remapping on, unsafe interrupts off, each of the 14 VFs alone in its IOMMU group bound to vfio-pci (box, T62). A guest DMA test outside its range is T103 |
 | R27 | Owner Secure Boot keys (optional) | red | Not done: owner key enrollment doc (T72) and signed images (T90). Secure Boot enforcement is off on the lab unit (docs/secure-boot-unlock.md) |
-| — | Guest confinement (R38, extension) | red | QEMU runs as root without seccomp or namespaces (T102) |
+| — | Guest devices only VFs, mgmt NIC, disk, serial (R37, extension) | green | No PS/2, USB, SMBus, vmport, graphics; SATA/CD only while installing (box `info pci`, T101) |
+| — | Guest confinement (R38, extension) | amber | QEMU drops to uid 900, no capabilities, empty chroot, seccomp (box, T102). Gap: own namespaces and a cgroup (T104) |
 
-P6 is met when every row is green: open are T10/T100 (R24), T72/T90 (R27, optional) and T102.
+P6 is met when every row is green: open are T10/T100 (R24), T72/T90 (R27, optional) and T104.

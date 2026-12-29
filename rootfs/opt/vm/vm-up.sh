@@ -81,14 +81,27 @@ else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
 NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
 
+# the installer ISO is attached only while the guest is not installed on its disk (same 64 MB rule as auto);
+# NFX_VM_CD=1 vm-up.sh attaches it anyway, e.g. to reinstall or upgrade from the ISO
+sz=$(ls -l $DISK 2>/dev/null | awk '{print $5}'); [ "${sz:-0}" -gt 67108864 ] && [ "${NFX_VM_CD:-}" != 1 ] && ISO=""
 CD=""; [ -n "$ISO" ] && CD="-drive file=$ISO,media=cdrom,readonly=on,if=ide"
+# guest devices (R37, T101): the VFs, the mgmt NIC, the disk and a serial port. Off: PS/2, USB, SMBus, vmport,
+# graphics, and SATA unless an install ISO needs the CD-ROM.
+MACH="q35,accel=kvm,i8042=off,usb=off,smbus=off,vmport=off,graphics=off"; [ -n "$ISO" ] || MACH="$MACH,sata=off"
+# confinement (R38, T102): QEMU opens KVM, the VFIO groups, the taps, disk, ISO, pty and monitor FIFOs as root,
+# then drops to its own uid/gid (no capabilities) in an empty, read-only chroot under a seccomp filter (no
+# obsolete calls, no scheduler/affinity changes). A guest escape lands there, not as root. Not usable:
+# elevateprivileges=deny or =children (QEMU then fails at the setuid of the drop itself) and spawn=deny (blocks
+# -daemonize); with no capabilities and no files in the chroot there is nothing to elevate to or start. VFIO pins guest RAM after the drop: the memlock limit is lifted first.
+mkdir -p /run/vm-root; chmod 555 /run/vm-root; ulimit -l unlimited
+JAIL="-sandbox on,obsolete=deny,resourcecontrol=deny -run-with user=${VM_UID:-900}:${VM_UID:-900},chroot=/run/vm-root"
 # QEMU monitor on a pair of FIFOs, not a socket: the underlay listens on nothing (R20, T60). vm-down.sh writes
 # commands to /run/vyos-mon.in and drains /run/vyos-mon.out.
 rm -f /run/vyos-mon.in /run/vyos-mon.out; mkfifo -m 600 /run/vyos-mon.in /run/vyos-mon.out
 . /opt/vm/vm-conf.sh   # vCPUs, topology and RAM from /cfg/vm.conf or the host defaults (T48)
 HW=$(vm_qemu_args); log "guest hardware: $HW"
-$LD $Q/bin/qemu-system-x86_64 -name vyos -machine q35,accel=kvm -cpu host $HW \
-  -nodefaults -display none -L $Q/share -boot order=cd,menu=off \
+$LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu host $HW \
+  $JAIL -nodefaults -no-user-config -display none -L $Q/share -boot order=cd,menu=off \
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial pty \
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
