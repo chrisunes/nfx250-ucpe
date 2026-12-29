@@ -1,6 +1,8 @@
 # Working on nfx250-ucpe (instructions for coding agents)
 
-The build spec is [docs/SPEC.md](docs/SPEC.md). The backlog is [docs/TASKS.md](docs/TASKS.md).
+The build spec is [docs/SPEC.md](docs/SPEC.md), extended by
+[docs/SPEC-ext-upgrade-and-vmm.md](docs/SPEC-ext-upgrade-and-vmm.md) (immutable A/B upgrades, minimal VMM).
+Never generate, store or commit signing keys: the owner holds them; scripts take a key path. The backlog is [docs/TASKS.md](docs/TASKS.md).
 Hardware facts already established are in [docs/hardware-notes.md](docs/hardware-notes.md): read them
 before touching the switch, kernel or boot path. Do not re-derive what is written there.
 

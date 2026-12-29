@@ -62,6 +62,22 @@ Nothing here is copied from vendor firmware or software.
   `dtag mode xe2,xe3 internal` (provider), TPID 0x8100. Without dtag, frames that already carry a tag are
   classified by their own VID and dropped. Default map: even ge ports → xe2, odd → xe3,
   S-tags 513/512, 613/612 … 1013/1012, xe-0/0/12 → 1113, xe-0/0/13 → 1112.
+- **Uplink balance** (checked with `vlan show` / `pvlan show` on the running switch): even front ports
+  ge-0/0/0,2,4,6,8,10 and SFP+ xe-0/0/12 → xe2 → X552 `03:00.0`; odd ports ge-0/0/1,3,5,7,9,11 and xe-0/0/13 →
+  xe3 → X552 `03:00.1`. So the two SFP+ ports sit on **different** 10G uplinks, and 10G in on xe-0/0/12 and out on
+  xe-0/0/13 uses one uplink in each direction without sharing. Each uplink carries up to 6×1G + 10G = 16G of
+  front-port capacity (oversubscribed only when the SFP+ port and its six copper ports are all busy at once).
+  The switch and uplinks are not the limit for 10G↔10G; the host path is: bridge + vhost-net + virtio through
+  the guest is not expected to reach 10G line rate on the D1517. SR-IOV VF passthrough (T30–T32) is the path to
+  line rate; throughput is measured in T33.
+- **Transparency defaults found on the running switch** (`ps`, `l2 cache show`):
+  front ports ge0..ge11 come up with max frame **1518**, xe ports with 16356. `init bcm` installs L2 cache
+  entries 0, 1, 126, 127 that send `01:80:c2:00:00:00`, `:10`, `:00/fff0` and `:20/fff0` (STP, LACP, LLDP,
+  802.1X, GARP/GVRP, …) to the CPU, where nothing consumes them: such frames never reach the guest.
+  `transparent.soc` sets `FrameMax=9700` on the front ports and runs `l2 cache clear`.
+- On the host, defaults were MTU 1500 on X552, VLAN interfaces, bridges and taps; bridges with
+  `group_fwd_mask=0` and IGMP snooping on. A Linux bridge never forwards LACP (`:02`) or pause (`:01`),
+  whatever `group_fwd_mask` says.
 - `bcm.user` reads `config.bcm` and `rc.soc` from its working directory. Kept alive with
   `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`. Whether the chip keeps forwarding after
   the SDK exits is still to be checked (T20).

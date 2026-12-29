@@ -59,6 +59,7 @@ telnet 127.0.0.1 5555       # guest serial console
 | Path | What |
 |---|---|
 | `docs/SPEC.md` | requirements spec |
+| `docs/SPEC-ext-upgrade-and-vmm.md` | extension: signed A/B upgrades with rollback, minimal confined VMM |
 | `docs/TASKS.md` | backlog, one task at a time |
 | `docs/hardware-notes.md` | everything learned about the hardware |
 | `docs/secure-boot-unlock.md` | how to make the box boot your own OS (reversible) |

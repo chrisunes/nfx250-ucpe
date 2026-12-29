@@ -1,6 +1,7 @@
 # Task backlog
 
-Work items derived from [SPEC.md](SPEC.md). Agents work **one task at a time**, in order, following
+Work items derived from [SPEC.md](SPEC.md) (R1–R31, P1–P6) and
+[SPEC-ext-upgrade-and-vmm.md](SPEC-ext-upgrade-and-vmm.md) (R32–R39, P7–P9). Agents work **one task at a time**, in order, following
 [../CLAUDE.md](../CLAUDE.md). Status: `TODO`, `DOING`, `DONE`, `BLOCKED (reason)`, `NEEDS-OWNER (decision)`.
 Each DONE task records its evidence (command output summary, test result, commit).
 
@@ -34,7 +35,9 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 | T22 | Guided port-discovery mode (plug cable → detect link-up port → record label) | R4 | TODO | discovery reproduces the known map |
 | T23 | Verify customer C-tags pass through untouched (tagged frames on a front port arrive double-tagged on the uplink) | R2 | TODO | capture shows S-tag + original C-tag |
 | T24 | Root-cause the disabled ingress TDM after SDK init (IARB_TDM_CONTROL.DISABLE=1, table not written) and replace the `tdm.soc` workaround with an SDK patch | R2 | TODO | init alone gives working forwarding |
-| T25 | MTU +4 for the S-tag on switch ports and uplinks | R7 | TODO | 1500-byte C-tagged frame passes |
+| T25 | Jumbo underlay: guest may use MTU up to 9600 on every port (front FrameMax 9700, X552 9710, VLAN/bridge/tap 9600) — scripted in `transparent.soc`, `switch-up.sh`, `vm-up.sh`, not yet verified on the box | R7 | TODO | 9600-byte frame with C-tag (and MPLS) port → guest and back; 1500 C-tagged frame passes |
+| T26 | Fully transparent L2: pass LACP (01:80:c2:00:00:02) and every other frame untouched. A Linux bridge can never forward LACP/pause; replace the bridge with tc clsact + matchall + mirred redirect (kernel: NET_SCH_INGRESS, NET_CLS_MATCHALL, NET_ACT_MIRRED; static iproute2 `tc`) or VF passthrough (T32) | R2, R8 | TODO | LACP LAG from a test switch to the guest comes up over two front ports |
+| T27 | Transparency test: STP BPDU, LLDP, LACP, 802.1X, CDP, IGMP, jumbo and double-tagged frames sent into a front port arrive unchanged on the guest NIC, and the reverse; the guest sees no underlay frames (no LLDP/STP from the host or switch) | R2 | TODO | capture on both sides, per frame type |
 
 ## Phase 3 — SR-IOV + passthrough (P3)
 
@@ -43,6 +46,7 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 | T30 | R9 test: X552 VF with `vlan=<S-tag>` strips/inserts the outer tag and leaves the inner C-tag visible to the guest | R9 | TODO | test script + result in hardware-notes |
 | T31 | 14 VFs balanced over both PFs, `spoofchk off`, `trust on`, MTU +4 | R5–R7 | TODO | `ip link show` matches port map |
 | T32 | Bind VFs to vfio-pci and pass them to the guest; keep the bridge/virtio path as fallback | R8 | TODO | P3 AC: frame on port N arrives only on guest NIC N |
+| T33 | Throughput: 10G in xe-0/0/12 → guest routes → out xe-0/0/13 (iperf3 / traffic generator), virtio-bridge vs VF passthrough; 1G copper ports at line rate | R8 | TODO | numbers per path, 1500 and 64-byte frames, in hardware-notes |
 
 ## Phase 4 — Guest orchestration + CLI (P4)
 
@@ -81,3 +85,45 @@ S-tag (QinQ) to the X552 uplinks, VyOS guest sees 15 NICs (mgmt + 14 ports) via 
 | T71 | Reversal / recovery doc | R31 | TODO | — |
 | T72 | Owner Secure Boot key re-enrollment doc | R27 | TODO | — |
 | T73 | Update `secure-boot-unlock.md` "Open problem: the switch" to point at this project | — | TODO | — |
+
+---
+
+The phases below come from [SPEC-ext-upgrade-and-vmm.md](SPEC-ext-upgrade-and-vmm.md) and start only
+after Phases 1–7 work. Owner signing keys are made and kept by the owner; never generated into or committed
+to the repo.
+
+Where the extension changes earlier tasks (apply when those tasks are taken):
+- **T10** Buildroot builds the VMM chosen in T100, not the packaged-QEMU stopgap; do T100's decision first.
+- **T30/T32** With R37 the guest gets *only* VFs, so VF passthrough must also give the transparency of
+  T25–T27: test that a VF passes jumbo (9600), C-tags, LLDP, STP and LACP (needs `trust on`, allmulti).
+  If it does, VFs replace the bridges and T26 (tc redirect) becomes the fallback only.
+- **T70** Install straight into the A/B layout of T80, so no box has to be reinstalled later.
+- **T72** Owner key enrollment is a prerequisite for T90.
+- **T60** No listening services still holds: the upgrader only makes outbound fetches, from the mgmt port.
+
+## Phase 8 — A/B layout (spec P7)
+
+| ID | Task | Spec | Status | Acceptance / evidence |
+|----|------|------|--------|-----------------------|
+| T80 | Disk layout design doc: ESP + slot A + slot B (read-only images) + config + VM storage on the internal SSD; sizes; what each holds; how it extends T70 | R32 | TODO | `docs/ab-layout.md` reviewed by owner |
+| T81 | Boot selection with boot counting: systemd-boot + Unified Kernel Images (UKI) with `+N-M` boot-assessment names, or an own EFI chooser; prove the Insyde firmware boots it and keeps the counter across resets | R32, R34 | TODO | QEMU+OVMF, then box: A→B→A switch by flag only |
+| T82 | Installer provisions both slots + config + VM storage (extends T70); running slot mounted read-only | R32, R23, P7 | TODO | P7 AC: both slots listed with versions; config and VM disk survive a slot switch |
+
+## Phase 9 — Signed atomic upgrade + rollback (spec P8)
+
+| ID | Task | Spec | Status | Acceptance / evidence |
+|----|------|------|--------|-----------------------|
+| T90 | Image format + signing: UKI signed for Secure Boot (sbsign) with the owner key from T72, plus a detached signature over the image the upgrader checks before any write; build script takes the key path, never stores it | R35, R27 | TODO | signed image boots under owner-enrolled Secure Boot; unsigned refused by firmware |
+| T91 | Upgrader: fetch URL/file → verify signature → write inactive slot → mark next boot (one-shot) → reboot; never touches the running slot | R33 | TODO | upgrade A→B works; running slot unchanged (hash before/after) |
+| T92 | Health check + `boot-confirm`: switch programmed, VFs up, guest boots, within a timeout; else reboot back to the known-good slot | R34 | TODO | P8 AC: broken image auto-rolls back; good image confirms |
+| T93 | Refuse unsigned / wrong-key images before any write | R35 | TODO | P8 AC: both refused, disk unchanged |
+| T94 | CLI `Upgrade underlay` + slot status view (slot, version, health/confirm) | R36 | TODO | — |
+
+## Phase 10 — Minimal, confined VMM (spec P9)
+
+| ID | Task | Spec | Status | Acceptance / evidence |
+|----|------|------|--------|-----------------------|
+| T100 | Choose the VMM: cloud-hypervisor vs QEMU `microvm`/minimal q35; must support VFIO VFs, one serial, virtio-blk, UEFI or direct boot for VyOS/OPNsense/RouterOS; record the decision | R37 | TODO | decision note in hardware-notes; each target guest boots |
+| T101 | Guest gets only VFs + serial + disk (no emulated NICs, no USB/VGA/legacy devices) | R37 | TODO | guest `lspci` lists only those devices |
+| T102 | Confinement: VMM as an unprivileged user, seccomp filter, own namespaces/cgroup, access limited to its VFIO groups, disk and console socket | R38 | TODO | from inside the VMM's context nothing else on the underlay is reachable |
+| T103 | Defense-in-depth check: IOMMU groups isolate each VF; guest DMA attempt outside its range faults | R39, R26 | TODO | P9 AC: guest still has 14 NICs and port/optics features |
