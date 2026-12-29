@@ -43,10 +43,17 @@ setup)
   sleep 3
   $IP link set $PA vf 0 mac $MAC_A vlan $VLAN_A spoofchk off trust on
   $IP link set $PB vf 0 mac $MAC_B vlan $VLAN_B spoofchk off trust on
+  # ixgbe grants VF promisc (needed for multicast to reach VF B) only while the PF is promiscuous
+  $IP link set $PB promisc on
   sleep 2
   VA=$(vfnic $PF_A); VB=$(vfnic $PF_B); [ -n "$VA" ] && [ -n "$VB" ] || die "VF netdevs not found (ixgbevf?)"
-  for v in $VA $VB; do $IP link set $v mtu $MTU up; done
+  # up first: ixgbevf negotiates its mailbox API with the PF (and takes the admin MAC) on open;
+  # before that it rejects any MTU above 1500
+  for v in $VA $VB; do $IP link set $v up; done
   sleep 3
+  for v in $VA $VB; do $IP link set $v mtu $MTU || die "MTU $MTU on $v rejected"; done
+  sleep 3
+  $IP link show $VA | head -2; $IP link show $VB | head -2
   $IP -d link show $PA | grep -E "vf 0"; $IP -d link show $PB | grep -E "vf 0"
   echo "VF A=$VA VF B=$VB" ;;
 run)
@@ -78,6 +85,7 @@ run)
   echo "t30: $pass pass, $fail fail (frames received on VF B: $(wc -l < rx.txt))" ;;
 teardown)
   echo 0 > /sys/bus/pci/devices/$PF_A/sriov_numvfs; echo 0 > /sys/bus/pci/devices/$PF_B/sriov_numvfs
-  echo "VFs removed" ;;
+  [ -x $IP ] && $IP link set $PB promisc off
+  echo "VFs removed (the PFs reset; KR uplinks are back within ~5 s)" ;;
 *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -86,6 +86,30 @@ Nothing here is copied from vendor firmware or software.
   `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`. Whether the chip keeps forwarding after
   the SDK exits is still to be checked (T20).
 
+## X552 SR-IOV VFs (T30)
+
+Tested with a loop cable ge-0/0/2 ↔ ge-0/0/3: VF A on `03:00.0` with port VLAN 613, VF B on `03:00.1` with port
+VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
+
+- **Receive (wire → VF) is transparent** for all 11 frame types: 1500, 9000, C-tag, C-tag + MPLS, QinQ
+  (0x88a8), broadcast, CDP, LLDP, STP, LACP, EAPOL. The X552 strips the S-tag and keeps the inner tags.
+  Multicast reaches the VF only when the VF is in promisc/allmulti, and ixgbe refuses VF promisc unless the
+  **PF is promiscuous too** (`Enabling VF promisc requires PF in promisc`).
+- **Send (VF → wire) is not transparent**:
+  - frames that already carry a **0x8100 C-tag** (plain C-tag, C-tag + MPLS) are dropped by the X552 when the
+    VF has a port VLAN. They count as "Spoofed packets" (SSVPC) even with every `PFVFSPOOF` bit cleared
+    (`spoofchk off`). With the port VLAN removed the same frames leave the NIC. 0x88a8 outer tags pass.
+  - frames to **01:80:c2:00:00:0x** (STP, LACP, LLDP, EAPOL) never reach the NIC: the guest's own **ixgbevf
+    driver drops them** (`is_link_local_ether_addr()` in `ixgbevf_xmit_frame_ring`). With passthrough that
+    driver runs in the guest kernel (VyOS), which we do not build.
+  - untagged, jumbo 9000, QinQ 0x88a8, broadcast and CDP pass.
+- The VF must be up before its MTU can go above 1500: ixgbevf negotiates the mailbox API (and takes the
+  admin MAC) on open.
+- `sriov_numvfs` changes reset the PF: the KR uplink drops and is back at 10G within ~5 s.
+
+So a VF with a port VLAN cannot replace the bridge/virtio path where the customer sends C-tagged frames or
+L2 control protocols (R9). The bridge path passes C-tags; it loses LACP and pause (see above).
+
 ## Guest
 
 - QEMU/KVM with vhost-net works on the underlay kernel. With one Linux bridge per front port
