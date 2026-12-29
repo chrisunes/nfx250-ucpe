@@ -24,6 +24,10 @@ B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1)
 mm() { a=$(printf 0x%x $((B + 0x11000 + $1))); if [ -n "$2" ]; then devmem $a 32 $2; else devmem $a 32; fi; }
 
 sdk "linkscan SwPortBitMap=xe2,xe3 HwPortBitMap=ge,xe0,xe1" || exit 1
+# SFP+ port LEDs: our LED program reads link/activity from the chip's own LED scan, so it keeps running
+# after bcm.user exits (T59; source in build/openbcm/led/nfx-led.asm)
+[ -f /opt/bcm/nfx-led.hex ] && { sdk "led 0 load /opt/bcm/nfx-led.hex
+led 0 start" || log "LED program not loaded"; }
 sleep 1
 CTRL=$(mm 0x008); EN=$(mm 0x00c); SCAN=$(mm 0x03c)
 if grep -q nfx.sdk=keep /proc/cmdline; then log "SDK kept (nfx.sdk=keep), hardware linkscan on"; exit 0; fi

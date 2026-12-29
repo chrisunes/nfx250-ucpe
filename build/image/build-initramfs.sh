@@ -17,6 +17,11 @@ printf 'root:x:0:0:root:/root:/bin/sh\n' > "$R/etc/passwd"; printf 'root:*:0:\n'
 cp -r "$REPO/rootfs/opt/bcm" "$R/opt/"
 cp "$O/linux-kernel-bde.ko" "$O/linux-user-bde.ko" "$O/bcm.user" "$R/opt/bcm/"
 strip "$R/opt/bcm/bcm.user"; strip --strip-debug "$R"/opt/bcm/*.ko
+# front-panel LED program (T59), assembled with OpenBCM's LED assembler
+L=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/tools/led/tools; make -s -C "$L" ledasm >/dev/null 2>&1
+rm -rf "$NFX_BUILD/led"; mkdir -p "$NFX_BUILD/led"; cp "$REPO/build/openbcm/led/nfx-led.asm" "$NFX_BUILD/led/"
+(cd "$NFX_BUILD/led"; "$L/ledasm" nfx-led | grep -q ' 0 errors') || { echo "nfx-led.asm does not assemble"; exit 1; }
+cp "$NFX_BUILD/led/nfx-led.hex" "$R/opt/bcm/"
 # VM: QEMU (stopgap package) + vm scripts
 if [ -d "$NFX_BUILD/qemu-pkg" ]; then cp -r "$NFX_BUILD/qemu-pkg" "$R/opt/qemu"; fi
 cp -r "$REPO/rootfs/opt/vm" "$R/opt/"

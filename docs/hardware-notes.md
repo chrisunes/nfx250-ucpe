@@ -61,7 +61,29 @@ Nothing here is copied from vendor firmware or software.
   | uplink → X552 `03:00.1` | 29 | xe3 | TSC, **10GBASE-KR** |
 
   ge-0/0/10 and 11 are 1G optical (SFP) ports (owner, on the front panel); they sit on the BCM54296 like
-  ge-0/0/8/9. Port LEDs: copper LEDs stop soon after the SDK exits, SFP/SFP+ LEDs never light (T59).
+  ge-0/0/8/9.
+- **Front-panel LEDs** (T59):
+  - **SFP+ (xe-0/0/12/13)**: driven by the switch LED processor LEDUP0 (the chip has one; `led 1` is
+    refused). It is off after a plain init (`CMIC_LEDUP0_CTRL=0x88`, LEDUP_EN=0; `rc.soc` loads no program).
+    The board's LED chain is 32 bits per refresh; only the SFP+ LEDs are on it. Found by shifting out test
+    patterns (`push`/`pack`/`send 32`) with the owner watching: bits 24/26 = xe-0/0/12 left/right LED,
+    28/30 = xe-0/0/13 left/right, 1 = on; the odd bits and bits 0..23 light nothing (all-0 and all-1 tests).
+  - The chip's LED scan fills the LEDUP0 data RAM (`CMIC_LEDUP0_DATA_RAM(i)`, BAR2 + `0x20400` + 4i) with
+    two status bytes per port by itself, also with no SDK: `pushst` bit 7 (LINKUP) follows the cable
+    (`0xf8` → `0x78` on unplug); bit 8 (LINKEN) is set on every port, up or down, so it is no link indicator.
+    Our program (`build/openbcm/led/nfx-led.asm`, loaded by `sdk-detach.sh`) keeps running after `bcm.user`
+    exits. Program RAM: BAR2 + `0x20800` + 4i; control: BAR2 + `0x20000` (`0x89` = running).
+  - **Copper (ge-0/0/0..9)**: driven by the PHYs. The BCM542xx PHYs are in RDB addressing mode after the SDK
+    init, so legacy shadow reads through reg `0x1c` return 0; read RDB registers by writing the address to
+    reg `0x1e` and reading reg `0x1f`. LED selectors (RDB `0x01d`/`0x01e`) hold the SDK defaults
+    (LED1 = LINKSPD[1], LED2 = LINKSPD[2], LED3 = activity, LED4 = interrupt); LED control (`0x019`) `0x08`.
+    1G ports light; on the 100 M port one LED goes dark after a while (not resolved).
+  - **ge-0/0/10/11 have no link at all**, so their LEDs are dark for that reason. The BCM54296 lanes are
+    left in copper mode (RDB `0x021` mode bits 2:1 = 00, auto-medium off in `0x23e`) with the 1000BASE-X
+    side powered down (1000X MII control `0x1940`). In RAM, auto-medium with fiber preferred, fiber power-up
+    and either signal-detect polarity still gave no signal detect and no link with SFPs and live partners in
+    both cages, so something outside the PHY (likely SFP TX_DISABLE / power from board logic) also needs
+    setting. The host has one I2C bus, `SMBus I801` (`i2c-0`); not probed.
   BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
   Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
