@@ -107,6 +107,16 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   admin MAC) on open.
 - `sriov_numvfs` changes reset the PF: the KR uplink drops and is back at 10G within ~5 s.
 
+- **Double-VLAN mode does not help (T34, option b).** Setting `DMATXCTL.GDV` (0x04A80 bit 3; upstream ixgbe
+  never sets it) on the sending PF, through BAR0 with `build/test/vf/nicreg`:
+  - frames that already carry a 0x8100 tag now leave the NIC (no SSVPC count);
+  - untagged and 0x88a8 frames are dropped as "spoofed": in this mode the NIC expects every TX frame to carry
+    a tag of `DMATXCTL.VT` already;
+  - the port VLAN (VMVIR) is inserted as the **inner** tag. A VF frame `8100/100 | 88b5` left the NIC as
+    `8100/100 8100/613 | 88b5` (seen by letting VLAN 100 through the switch for the test). The X552 cannot
+    put a port VLAN outside a customer tag.
+  RX was not touched (`CTRL_EXT` extended VLAN stays off). The register is restored by a PF reset or a write.
+
 So a VF with a port VLAN cannot replace the bridge/virtio path where the customer sends C-tagged frames or
 L2 control protocols (R9). The bridge path passes C-tags; it loses LACP and pause (see above).
 
