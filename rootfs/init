@@ -43,14 +43,24 @@ fi
 # Switch chip + one VLAN interface per front port, in the background (skips itself if no BCM56063).
 [ -x /opt/bcm/switch-up.sh ] && ! grep -q nfx.noswitch /proc/cmdline && /opt/bcm/switch-up.sh &
 
-# Management port: the I210 at 0000:08:00.0 (dev builds only).
+# Management port: the I210 at 0000:08:00.0, bridged as "mgmt" so the guest's eth0 (tap vmgmt, added by
+# vm-up.sh) sits on the mgmt LAN with an address of its own (T55). The bridge keeps the I210's MAC, so adding
+# the tap does not change it. The underlay itself has an address on it only in dev builds (nfx.dev.mgmt);
+# otherwise it sends nothing there (no IPv6, no STP).
 MG=""; IP=$(arg nfx.dev.mgmt)
 for n in /sys/class/net/*; do
   [ "$(basename "$(readlink -f "$n/device" 2>/dev/null)" 2>/dev/null)" = "0000:08:00.0" ] && MG=$(basename "$n"); done
 grep -q nfx.test=qemu /proc/cmdline && { MG=eth0; IP=10.0.2.15/24; }
+if [ -n "$MG" ]; then
+  brctl addbr mgmt; echo 0 > /sys/class/net/mgmt/bridge/stp_state
+  echo 0 > /sys/class/net/mgmt/bridge/forward_delay   # forward at once (default 15 s)
+  ip link set mgmt address "$(cat /sys/class/net/$MG/address)"
+  brctl addif mgmt "$MG"; ip link set "$MG" up; ip link set mgmt up
+  log "mgmt bridge: $MG"
+fi
 if [ -n "$MG" ] && [ -n "$IP" ]; then
-  ip link set "$MG" up; ip addr add "$IP" dev "$MG"
-  log "mgmt $MG $IP"
+  ip addr add "$IP" dev mgmt
+  log "mgmt $IP (dev build)"
   if [ -x /bin/dropbear ] && [ -s /root/.ssh/authorized_keys ]; then
     mkdir -p /run/dropbear   # /etc/dropbear links here: host keys live in RAM
     dropbear -R -s -p "${IP%/*}:22" 2>/run/dropbear.log; log "dropbear rc=$? (key-only, dev build)"

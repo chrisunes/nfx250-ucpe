@@ -1,7 +1,7 @@
 #!/bin/sh
 # vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one NIC per front port: the port's SR-IOV VF
 #   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh) or else a virtio NIC on a host bridge.
-#   VyOS eth0 = mgmt (host side vmgmt 192.168.200.1/24), eth1..eth12 = ge-0/0/0..11, eth13/eth14 = xe-0/0/12/13
+#   VyOS eth0 = mgmt (bridged with the I210 mgmt port), eth1..eth12 = ge-0/0/0..11, eth13/eth14 = xe-0/0/12/13
 #   Disk and ISO live on the boot stick in /vyos (FAT32). The internal Junos disk is never touched.
 #   Console: /opt/vm/console.sh (busybox microcom on the guest's pty; Ctrl-X detaches, works on any keyboard
 #   layout). QEMU monitor on 127.0.0.1:5556. Stop cleanly: /opt/vm/vm-down.sh
@@ -69,8 +69,10 @@ for v in $VLANS; do
   i=$((i+1))
 done
 fi
-# mgmt link host <-> VM
-[ -e /sys/class/net/vmgmt ] || { tunctl -t vmgmt >/dev/null; ip addr add 192.168.200.1/24 dev vmgmt; }
+# guest eth0 on the mgmt LAN: tap vmgmt in the bridge "mgmt" with the I210 (made by /init, T55)
+[ -e /sys/class/net/vmgmt ] || tunctl -t vmgmt >/dev/null
+if [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
+else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
 NET="-netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x3 $NET"
 

@@ -15,6 +15,8 @@ Working on real hardware today (development images):
 - OpenBCM programs the BCM56063: all 12 copper ports, 2 SFP+ ports, both 10G-KR uplinks to the X552 NICs,
   one QinQ S-tag per front port.
 - A VyOS guest under KVM sees **15 NICs: mgmt + one per front port**, and front-port traffic reaches it.
+  The guest's `eth0` is bridged with the box's mgmt port, so the guest is managed over the mgmt LAN with an
+  address of its own.
 - **VF datapath** (`NFX_DATAPATH=vf`): every front port is an X552 SR-IOV VF passed whole to the guest
   (vfio-pci), the host keeps no interface for it. Jumbo 9000, customer C-tags, QinQ and guest VLAN
   sub-interfaces (`vif`) pass; the guest NIC follows the front port's link.
