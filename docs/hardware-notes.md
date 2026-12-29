@@ -78,12 +78,29 @@ Nothing here is copied from vendor firmware or software.
     reg `0x1e` and reading reg `0x1f`. LED selectors (RDB `0x01d`/`0x01e`) hold the SDK defaults
     (LED1 = LINKSPD[1], LED2 = LINKSPD[2], LED3 = activity, LED4 = interrupt); LED control (`0x019`) `0x08`.
     1G ports light; on the 100 M port one LED goes dark after a while (not resolved).
-  - **ge-0/0/10/11 have no link at all**, so their LEDs are dark for that reason. The BCM54296 lanes are
-    left in copper mode (RDB `0x021` mode bits 2:1 = 00, auto-medium off in `0x23e`) with the 1000BASE-X
-    side powered down (1000X MII control `0x1940`). In RAM, auto-medium with fiber preferred, fiber power-up
-    and either signal-detect polarity still gave no signal detect and no link with SFPs and live partners in
-    both cages, so something outside the PHY (likely SFP TX_DISABLE / power from board logic) also needs
-    setting. The host has one I2C bus, `SMBus I801` (`i2c-0`); not probed.
+  - **ge-0/0/10/11 have no link at all**, so their LEDs are dark for that reason (T64, below).
+- **1G SFP cages ge-0/0/10/11 (T64, open)**:
+  - The BCM54296 lanes (MDIO `0x2b`/`0x2c`) are left in copper mode (RDB `0x021` mode bits 2:1 = 00,
+    auto-medium off in `0x23e` = `0x79e0`) with the 1000BASE-X side powered down (1000X MII control `0x1940`;
+    reach it by setting bit 0 of RDB `0x021`, then MII regs 0..; clear it again after). RDB `0x021` bit 4 =
+    fiber signal detect, bit 5 = copper energy.
+  - **The SFPs have TX_DISABLE asserted**: SFF-8472 status byte 110 (A2h, `0x6e`) reads `0x82` on both
+    modules (bit 7 TX_DISABLE pin high, bit 1 RX_LOS), Tx power about 0. The modules are powered (EEPROMs
+    answer). Fiber mode in RAM (auto-medium, forced fiber, GBIC mode, SD override, both SD polarities) does
+    not change it, so no link is possible until board logic drives TX_DISABLE low.
+  - Host I2C: one bus, `SMBus I801` (`i2c-0`). PCA954x-style mux at `0x70` (idle `0x00`): channel 0 = PMBus
+    regulators `0x60`, `0x62`, `0x71` (do not write); 2 = ge-0/0/10 SFP (`0x50`/`0x51`); 3 = ge-0/0/11 SFP;
+    4/5 = the SFP+ cages xe-0/0/12/13; 6 = `0x0c`, temperature sensors `0x49`/`0x4a`; 1, 7 empty. Outside
+    the mux: `0x44`, `0x48`, `0x59`. Note busybox `i2cget`/`i2cset` read numbers as hex.
+  - The PHY LED pins carry SFP signals: forcing ge-0/0/11's LED3 low (RDB `0x01e` LED3 = `0xF`) makes the
+    module report RX_LOS = 0 (repeatable), so LED3 sits on the RX_LOS line. LED1, LED2, LED4 forced low do not
+    release TX_DISABLE.
+  - Not the TX_DISABLE source (no change on SFP removal, or driving them changed nothing): CMIC GPIO
+    (`0x2000`.., all 0), iProc ChipcommonG/S GPIO (all 0), LPC generic decode `0x0ca0`..`0x0caf` (reads
+    `0xff`), and PCH GPIOs (base `0x500`): none changes on SFP removal; driving each high GPIO output
+    (16, 18, 24, 28, 29, 32, 36, 58, 72) low for 0.5 s left TX_DISABLE asserted and the box running. PCH GPIO
+    22 and 62 toggle by themselves. No FPGA/CPLD shows on PCI. Not yet looked at: the Super I/O GPIOs (LPC
+    config ports `0x2e`/`0x4e` are decoded; reading them needs an unlock write).
   BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
   Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
