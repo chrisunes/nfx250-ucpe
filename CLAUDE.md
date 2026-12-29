@@ -18,6 +18,13 @@ before touching the switch, kernel or boot path. Do not re-derive what is writte
 
 ## Hard rules
 
+- **The underlay OS must be as light as possible.** It exists only to boot, program the switch, set up
+  VFs/links and run the guest. Every added binary, library, kernel option, daemon or file has to be needed by
+  a requirement; prefer a kernel feature or a few lines of shell over a new program; remove stopgaps once their
+  replacement lands. Record the image size (`BOOTX64.EFI`, initramfs) in the evidence of any task that
+  changes it, and explain growth.
+- **Everything in the repo is written in English**: docs, comments, commit messages, task rows. (Talking to
+  the owner may happen in any language.)
 - **No vendor material, ever.** No Juniper/Insyde firmware, code, modules, keys, certificates, BIOS or flash
   dumps, Junos images, or offsets/hashes taken from them. Only open, redistributable sources, fetched at build time.
 - **No personal data in the repo**: no real IP addresses, hostnames, user names, home paths, SSH keys, serials

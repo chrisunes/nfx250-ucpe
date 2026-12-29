@@ -1,0 +1,17 @@
+diff --git a/sdk-6.5.27/tools/version.pl b/sdk-6.5.27/tools/version.pl
+index b46178cf..3c4126ce 100644
+--- a/sdk-6.5.27/tools/version.pl
++++ b/sdk-6.5.27/tools/version.pl
+@@ -62,8 +62,10 @@ if (defined $LT_TREE) {
+     $LT_RELEASE = "unknown_release";
+ }
+ 
+-$USER = getlogin() || getpwuid($<) || "unknown_user";
+-$HOST = hostname() || "unknown_host";
++# nfx250-ucpe: no build user, host or path in published images
++$USER = $ENV{"NFX_BUILD_USER"} || getlogin() || getpwuid($<) || "unknown_user";
++$HOST = $ENV{"NFX_BUILD_HOST"} || hostname() || "unknown_host";
++$TREE = $ENV{"NFX_BUILD_TREE"} if $ENV{"NFX_BUILD_TREE"};
+ $OS = $Config{'osname'} || "unknown_os";
+ $ARCH = $Config{'archname'} || "unknown_arch";
+ $ARCH =~ s/-.*$//;

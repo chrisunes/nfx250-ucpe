@@ -10,5 +10,7 @@ port xe2,xe3 if=KR an=on enable=1
 port ge,xe0,xe1 enable=1
 # per-port VLAN map to the uplinks (see vlans.soc)
 rcload vlans.soc
+# jumbo frames + no control-frame traps: the underlay should be invisible to the guest
+rcload transparent.soc
 # marker for /opt/bcm/switch-up.sh
 echo NFX_SWITCH_READY

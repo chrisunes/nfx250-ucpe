@@ -21,5 +21,6 @@ make -s olddefconfig
 #   X86_X2APIC=y        Junos leaves the CPU in x2APIC mode (needed for kexec from Junos)
 #   SERIAL_8250_PNP off  the BIOS ACPI _DSD gives COM1 a wrong clock (2457600) -> garbage at 9600
 #   CMDLINE builtin      console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10 (no memmap=: crashes with the EFI stub)
-make -j"$(nproc)" modules > "$NFX_BUILD/kernel-modules.log" 2>&1 || { tail -30 "$NFX_BUILD/kernel-modules.log"; exit 1; }
+# vmlinux first: modpost needs it to resolve symbols in a fresh tree
+make -j"$(nproc)" vmlinux modules >"$NFX_BUILD/kernel-modules.log" 2>&1 || { tail -30 "$NFX_BUILD/kernel-modules.log"; exit 1; }
 ls -l Module.symvers

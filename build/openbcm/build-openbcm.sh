@@ -27,9 +27,14 @@ KFLAGS := $(shell cat $(NFX_KFLAGS))
 endif
 EOF
 cp "$HERE/Make.local" "$S/make/Make.local"
+# no build paths in __FILE__ strings of the published binary
+echo "BCM_CFLAGS += -ffile-prefix-map=$NFX_BUILD/=" >> "$S/make/Make.local"
 
 export SDK=$S KERNDIR=$K LINUX_UAPI_SPLIT=1 NFX_KFLAGS=$NFX_BUILD/kflags.txt
+# neutral identity in the bcm.user banner (patch 0002)
+export NFX_BUILD_USER=nfx250-ucpe NFX_BUILD_HOST=build NFX_BUILD_TREE=$OPENBCM_SDK
 unset BUILD_KNET
+rm -rf "$S/build"          # make does not notice changed KFLAGS/CFLAGS: always build clean
 cd "$S/systems/linux/user/x86-smp_generic_64-2_6"
 make -j"$(nproc)" > "$NFX_BUILD/openbcm-build.log" 2>&1 || { grep -E "error:|\*\*\*" "$NFX_BUILD/openbcm-build.log" | tail -20; exit 1; }
 O=$S/build/linux/user/x86-smp_generic_64-2_6

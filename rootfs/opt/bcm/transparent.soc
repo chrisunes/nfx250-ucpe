@@ -1,0 +1,8 @@
+# transparent.soc: make the switch an invisible wire between each front port and its guest NIC.
+# 1) Jumbo frames on the front ports. Uplinks xe2/xe3 already allow 16356.
+#    9700 = underlay MTU 9600 + Ethernet header + customer C-tag(s) + FCS, with headroom.
+port ge0-ge11,xe0,xe1 FrameMax=9700
+# 2) Do not trap link-local control frames to the CPU. "init bcm" installs L2 cache entries that send
+#    01:80:c2:00:00:0x/1x/2x (STP, LACP, LLDP, 802.1X, GARP ...) to the CPU, where nothing consumes them.
+#    Without them these frames are switched like any other frame in the port's S-tag VLAN, i.e. to the guest.
+l2 cache clear

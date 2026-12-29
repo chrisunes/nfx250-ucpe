@@ -13,3 +13,4 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 "$HERE/image/build-initramfs.sh"
 "$HERE/image/build-efi.sh"
 "$HERE/test/qemu-efi-test.sh"
+"$HERE/test/check-no-identity.sh"

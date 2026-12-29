@@ -24,6 +24,7 @@ DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
 # One bridge per front port: brpN = { <uplink>.<vlan>, tap vpN }
 nic() { for n in /sys/class/net/*; do [ "$(basename $(readlink -f $n/device 2>/dev/null) 2>/dev/null)" = "$1" ] && basename $n; done; }
 U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
+UMTU=${UMTU:-9600}   # underlay MTU, same as switch-up.sh; the guest may use anything up to this
 VLANS="513 512 613 612 713 712 813 812 913 912 1013 1012 1113 1112"   # front port order ge-0/0/0 .. xe-0/0/13
 NET=""; i=0
 for v in $VLANS; do
@@ -32,7 +33,15 @@ for v in $VLANS; do
   br=brp$i; tap=vp$i
   [ -e /sys/class/net/$br ] || brctl addbr $br
   [ -e /sys/class/net/$tap ] || tunctl -t $tap >/dev/null
+  ip link set $up.$v mtu $UMTU; ip link set $tap mtu $UMTU
   brctl addif $br $up.$v 2>/dev/null; brctl addif $br $tap 2>/dev/null
+  # as transparent as a Linux bridge can be: no STP, no IGMP/MLD snooping, forward the link-local
+  # groups 01:80:c2:00:00:03..0f (802.1X, LLDP, ...). 00 (STP) passes with STP off.
+  # LACP (02) and pause (01) can never pass a Linux bridge: see docs/TASKS.md T26.
+  echo 0 > /sys/class/net/$br/bridge/stp_state    # busybox brctl has no "stp"
+  echo 0 > /sys/class/net/$br/bridge/multicast_snooping
+  echo 0xfff8 > /sys/class/net/$br/bridge/group_fwd_mask
+  ip link set $br mtu $UMTU
   ip link set $up.$v up; ip link set $tap up; ip link set $br up
   NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((4+i)))"
   i=$((i+1))

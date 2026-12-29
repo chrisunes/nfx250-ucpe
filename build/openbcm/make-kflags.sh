@@ -9,4 +9,5 @@ line=$(sed -n 's/^savedcmd_[^:]*:= *//p' "$cmd")
 echo "$line" | tr ' ' '\n' | sed '1d' | grep -v -E '^(-c|-o|.*\.o|.*\.c|-Wp,-MMD.*|-DKBUILD_BASENAME=.*|-DKBUILD_MODFILE=.*|-DKBUILD_MODNAME=.*|-D__KBUILD_MODNAME=.*)$' \
   | sed "s#^\./#$K/#; s#^-I\./#-I$K/#; s#^-include \./#-include $K/#" | tr '\n' ' '
 # relative include paths in the saved command are relative to the kernel tree
-echo "-I$K/include -DMODULE -Wno-error -Wno-missing-prototypes -Wno-missing-declarations -Wno-unused-function -Wno-unused-variable"
+# strip the build host's paths from __FILE__ in the modules
+echo "-fmacro-prefix-map=$(dirname "$K")/= -I$K/include -DMODULE -Wno-error -Wno-missing-prototypes -Wno-missing-declarations -Wno-unused-function -Wno-unused-variable"

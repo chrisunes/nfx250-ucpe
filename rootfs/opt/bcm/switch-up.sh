@@ -23,8 +23,11 @@ log "switch up after ${i}s"
 nic() { for n in /sys/class/net/*; do [ "$(basename $(readlink -f $n/device 2>/dev/null) 2>/dev/null)" = "$1" ] && basename $n; done; }
 U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
 [ -n "$U1" ] && [ -n "$U2" ] || { log "X552 ports not found"; exit 1; }
-ip link set $U1 up; ip link set $U2 up
-for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip link set $U1.$v up; done
-for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v up; done
+# Underlay MTU: guests may use up to UMTU (9600) on every port, e.g. for MPLS or extra VLAN tags.
+# The X552 parents get their maximum (9710) so the S-tag and customer C-tags fit on top.
+UMTU=${UMTU:-9600}
+for u in $U1 $U2; do ip link set $u mtu 9710 2>/dev/null || ip link set $u mtu $UMTU; ip link set $u up; done
+for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip link set $U1.$v mtu $UMTU up; done
+for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v mtu $UMTU up; done
 sleep 5
 log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/carrier) (1 = 10G link up); 14 VLAN interfaces made"
