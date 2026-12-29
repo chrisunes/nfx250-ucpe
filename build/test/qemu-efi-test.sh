@@ -1,0 +1,16 @@
+#!/bin/bash
+# Smoke test: boot $NFX_BUILD/BOOTX64.EFI under OVMF in QEMU/KVM and wait for "nfx-ucpe: READY".
+# Needs: apt install qemu-system-x86 ovmf. The switch script must report "no BCM56063 ... skipped".
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
+E=$NFX_BUILD/efi-test; rm -rf "$E"; mkdir -p "$E/esp/EFI/BOOT"
+cp "$NFX_BUILD/BOOTX64.EFI" "$E/esp/EFI/BOOT/"; cp /usr/share/OVMF/OVMF_VARS_4M.fd "$E/vars.fd"
+timeout 120 qemu-system-x86_64 -name nfx-efi-test -enable-kvm -cpu host,+x2apic -machine q35 -smp 2 -m 2048 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$E/vars.fd" \
+  -drive file=fat:rw:"$E/esp",format=raw,if=virtio -nic none -display none -serial file:"$E/serial.log" -monitor none \
+  > "$E/qemu.out" 2>&1 &
+QP=$!
+for i in $(seq 1 90); do grep -aq "nfx-ucpe: READY" "$E/serial.log" 2>/dev/null && break; sleep 1; done
+sleep 3; kill $QP 2>/dev/null
+grep -a -E "nfx-ucpe|nfx-switch|Kernel command line|Kernel panic|Oops|BUG" "$E/serial.log" | cut -c1-150
+grep -aq "nfx-ucpe: READY" "$E/serial.log" && ! grep -aq -E "Kernel panic|Oops" "$E/serial.log" && echo "PASS after ${i}s" || { echo FAIL; exit 1; }

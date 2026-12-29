@@ -1,0 +1,4 @@
+# nfx250-ucpe: the NFX250 switch is a BCM56063, driven by the BCM53400_A0 (Greyhound) driver
+BCM_53400_A0 = 1
+# gcc 15 is stricter than the compilers this SDK was written for
+BCM_CFLAGS = -Wall -fno-strict-aliasing -std=gnu11 -fcommon -Wno-error

@@ -1,0 +1,15 @@
+#!/bin/bash
+# Build the single-file UEFI image: kernel + embedded initramfs + builtin command line -> $NFX_BUILD/BOOTX64.EFI
+# Copy it to a FAT32 (GPT) USB stick as EFI/BOOT/BOOTX64.EFI.
+#   NFX_DEV_MGMT=<ip>/<len>  DEV BUILDS ONLY: put nfx.dev.mgmt=... on the builtin command line
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
+cd "$NFX_BUILD/linux-$LINUX_VERSION"
+CMD="console=ttyS0,9600n8 intel_iommu=on iommu=pt panic=10"
+[ -n "${NFX_DEV_MGMT:-}" ] && CMD="$CMD nfx.dev.mgmt=$NFX_DEV_MGMT"
+scripts/config --set-str INITRAMFS_SOURCE "$NFX_BUILD/initramfs.cpio.gz" --set-str CMDLINE "$CMD"
+make -s olddefconfig
+make -j"$(nproc)" bzImage > "$NFX_BUILD/kernel-efi.log" 2>&1 || { tail -30 "$NFX_BUILD/kernel-efi.log"; exit 1; }
+cp arch/x86/boot/bzImage "$NFX_BUILD/BOOTX64.EFI"
+scripts/config --set-str INITRAMFS_SOURCE ""     # keep the tree reusable for module builds
+sha256sum "$NFX_BUILD/BOOTX64.EFI"; ls -l "$NFX_BUILD/BOOTX64.EFI"

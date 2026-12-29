@@ -1,0 +1,30 @@
+#!/bin/sh
+# switch-up.sh: bring up the NFX250 BCM56063 switch with OpenBCM and the per-port VLAN interfaces.
+# Started in the background by /init. Everything lives in RAM; a reboot undoes it.
+log() { echo "nfx-switch: $*" > /dev/console; }
+D=/sys/bus/pci/devices/0000:01:00.0
+[ "$(cat $D/device 2>/dev/null)" = "0xb063" ] || { log "no BCM56063 at 01:00.0, skipped"; exit 0; }
+
+insmod /opt/bcm/linux-kernel-bde.ko dmasize=16M maxpayload=128 || { log "linux-kernel-bde failed"; exit 1; }
+insmod /opt/bcm/linux-user-bde.ko || { log "linux-user-bde failed"; exit 1; }
+maj() { awk -v n=$1 '$2==n {print $1}' /proc/devices; }
+[ -c /dev/linux-kernel-bde ] || mknod /dev/linux-kernel-bde c $(maj linux-kernel-bde) 0
+[ -c /dev/linux-user-bde ] || mknod /dev/linux-user-bde c $(maj linux-user-bde) 0
+
+# bcm.user reads config.bcm and rc.soc from its working dir and keeps running; commands go into cmd.in
+W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; cd $W
+setsid sh -c 'tail -f /run/bcm/cmd.in | /opt/bcm/bcm.user' > $W/live.log 2>&1 &
+i=0; while ! grep -q NFX_SWITCH_READY $W/live.log 2>/dev/null; do
+  i=$((i+1)); [ $i -gt 120 ] && { log "rc.soc did not finish in 120 s, see $W/live.log"; exit 1; }; sleep 1; done
+grep -i -E "error|fail" $W/live.log | head -5 > /dev/console
+log "switch up after ${i}s"
+
+# Host side: X552 ports by PCI address, one VLAN interface per front port
+nic() { for n in /sys/class/net/*; do [ "$(basename $(readlink -f $n/device 2>/dev/null) 2>/dev/null)" = "$1" ] && basename $n; done; }
+U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
+[ -n "$U1" ] && [ -n "$U2" ] || { log "X552 ports not found"; exit 1; }
+ip link set $U1 up; ip link set $U2 up
+for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip link set $U1.$v up; done
+for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v up; done
+sleep 5
+log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/carrier) (1 = 10G link up); 14 VLAN interfaces made"

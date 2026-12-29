@@ -1,0 +1,77 @@
+# Hardware notes: NFX250 "LS1" with an open underlay
+
+Facts established on a real unit. Each item says how it was found, so it can be re-checked.
+Nothing here is copied from vendor firmware or software.
+
+## Platform
+
+- Intel Pentium D1517 (Broadwell-DE), 4C/8T, VT-x + EPT + VT-d, 32 GB. Insyde UEFI.
+- Intel Boot Guard: not in verified mode (MSR `0x13A`, no enforcement bits). See [secure-boot-unlock.md](secure-boot-unlock.md).
+- PCI: `01:00.0`/`01:00.1` Broadcom BCM56063 `14e4:b063`; `03:00.0`/`03:00.1` Intel X552 10G KR `8086:15ab`
+  (SR-IOV, 64 VFs each); `08:00.0` Intel I210 (front mgmt port); `00:1f.2` AHCI with the internal SSD.
+
+## Booting our own kernel
+
+- **Native UEFI boot** works once Secure Boot enforcement is off: a single `BOOTX64.EFI` (kernel with EFI stub,
+  embedded initramfs, builtin command line) on a FAT32 GPT stick. Some sticks are not offered as boot devices;
+  a stick with a plain GPT + FAT32 partition works.
+- **Do not use `memmap=` reservations** with the EFI stub: the stub may place boot data inside the reserved
+  range and the kernel then faults in `boot_params_ksysfs_init`. (The vendor stack reserved 256 MB at 1 GB for
+  its switch daemon; our BDE driver allocates its own DMA pool, `dmasize=16M`.)
+- **Serial clock**: the ACPI `_DSD` for COM1 reports `clock-frequency = 2457600`. Linux 6.x 8250_pnp honours it,
+  so 9600 baud comes out wrong. Our kernel builds without `SERIAL_8250_PNP` (needs `EXPERT`) and uses the legacy
+  1.8432 MHz base. Console 9600 8N1. Guests such as VyOS use 115200.
+- **x2APIC**: the vendor OS leaves the CPU in x2APIC mode; a kernel kexec'd from it needs `CONFIG_X86_X2APIC`.
+- **kexec from the vendor OS** additionally needs the vendor FPGA driver unloaded first (its reboot notifier
+  triggers a board reset) and the TCO watchdog stopped. Native boot avoids all of this.
+- **Watchdog**: the iTCO watchdog may be armed by firmware; the underlay feeds it (`watchdog -T 60 -t 10`).
+- Busybox on the underlay has no `pkill`, `nohup` or `ip link add type vlan`: use `kill`, `setsid`, `vconfig`.
+- busybox init: the console shell must be bound to the tty (`ttyS0::respawn:/bin/cttyhack /bin/sh -l`);
+  `::respawn:-/bin/sh` on `/dev/console` dies at once and the console accepts no input.
+
+## Switch: BCM56063 (Greyhound) with OpenBCM
+
+- OpenBCM `sdk-6.5.27` supports it with the **BCM53400_A0** driver (`BCM_53400_A0 = 1`). The 56063 has one fixed
+  SKU config in `greyhound.c`; no `bcm53400_init_port_config` needed.
+- Build on Linux 6.12 / gcc 15: use the kernel's own compile flags for the BDE modules (`make-kflags.sh`), a
+  `MAX_ORDER` shim (renamed in 6.8), `-Wno-error -std=gnu11 -fcommon` for user space, `libnsl` for linking.
+  KNET does not build on 6.12 (not needed so far).
+- **Port numbering** (BCM logical port → front panel), from the vendor's own switch log and confirmed by
+  link-up with a cable:
+
+  | Front port | BCM port | Name in bcm.user | PHY / SerDes |
+  |---|---|---|---|
+  | ge-0/0/0..7 | 2..9 | ge0..ge7 | BCM54282 octal PHY, MDIO `0x00`..`0x07` |
+  | ge-0/0/8..11 | 10..13 | ge8..ge11 | BCM54296 quad PHY, MDIO `0x29`..`0x2c` |
+  | xe-0/0/12, 13 | 26, 27 | xe0, xe1 | TSC (TSCE4) lanes, SFI (SFP+) |
+  | uplink → X552 `03:00.0` | 28 | xe2 | TSC, **10GBASE-KR** |
+  | uplink → X552 `03:00.1` | 29 | xe3 | TSC, **10GBASE-KR** |
+
+  BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
+  Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
+  The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
+  The BCM5428x/5429x drivers need `phy_port_primary_and_offset_<port>` (primary port in bits 15:8, lane offset in 7:0).
+- **Uplinks**: xe2/xe3 must be `if=KR an=on` (CL73 autoneg) to link with the X552. With autoneg off the link stays down.
+- **Ingress TDM bug**: after `init all` the IPIPE arbiter is left disabled (`IARB_TDM_CONTROL.DISABLE=1`) and
+  `IARB_TDM_TABLE` holds garbage, while `MMU_ARB_TDM_TABLE` is correct. Symptom: MACs count RX, nothing is
+  learned or forwarded in either direction. Workaround: write `gh_tdm_cascade` (96 entries, physical port
+  numbers) into `IARB_TDM_TABLE` and `modreg IARB_TDM_CONTROL TDM_WRAP_PTR=95,DISABLE=0` (`rootfs/opt/bcm/tdm.soc`).
+  Root cause still open (T24).
+- **Per-port S-tag (QinQ), as the vendor stack used**: each front port is an untagged member of its own VLAN with
+  that VLAN as PVID; the uplink is a tagged member. `dtag mode <front ports> external` (customer) and
+  `dtag mode xe2,xe3 internal` (provider), TPID 0x8100. Without dtag, frames that already carry a tag are
+  classified by their own VID and dropped. Default map: even ge ports → xe2, odd → xe3,
+  S-tags 513/512, 613/612 … 1013/1012, xe-0/0/12 → 1113, xe-0/0/13 → 1112.
+- `bcm.user` reads `config.bcm` and `rc.soc` from its working directory. Kept alive with
+  `tail -f cmd.in | bcm.user` so commands can be appended to `cmd.in`. Whether the chip keeps forwarding after
+  the SDK exits is still to be checked (T20).
+
+## Guest
+
+- QEMU/KVM with vhost-net works on the underlay kernel. With one Linux bridge per front port
+  (`<uplink>.<S-tag>` + tap) and virtio NICs in fixed PCI slots, a VyOS rolling guest sees eth0 = mgmt and
+  eth1..eth14 = ge-0/0/0..11, xe-0/0/12..13 in order, and receives front-port traffic.
+- VyOS rolling ISOs are minisign-signed; key `RWSIhkR/dkM2DSaBRniv/bbbAf8hmDqdbOEmgXkf1RxRoxzodgKcDyGq`
+  (docs.vyos.io and `minisign.pub` in vyos/vyos-nightly-build agree).
+- Telnet's `Ctrl-]` escape cannot be typed on a Norwegian keyboard in PuTTY: the CLI detach key must be
+  something else (T42).

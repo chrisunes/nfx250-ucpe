@@ -1,0 +1,12 @@
+# build outputs and anything that must never be committed (see CLAUDE.md)
+*.efi
+*.EFI
+*.iso
+*.qcow2
+*.img
+*.bin
+*.cpio.gz
+*.tgz
+*.ko
+/out/
+tools/allow-user-write.flag

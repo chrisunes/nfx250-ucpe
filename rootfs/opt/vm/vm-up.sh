@@ -1,0 +1,53 @@
+#!/bin/sh
+# vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one virtio NIC per front port.
+#   VyOS eth0 = mgmt (host side vmgmt 192.168.200.1/24), eth1..eth12 = ge-0/0/0..11, eth13/eth14 = xe-0/0/12/13
+#   Disk and ISO live on the boot stick in /vyos (FAT32). The internal Junos disk is never touched.
+#   Console: telnet 127.0.0.1 5555 on the host.   Stop: echo quit | nc local socket, or kill $(cat /run/vyos.pid)
+log() { echo "nfx-vm: $*" > /dev/console; echo "nfx-vm: $*"; }
+Q=${Q:-/opt/qemu}
+LD="$Q/lib/ld-linux-x86-64.so.2 --library-path $Q/lib"
+[ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VyOS VM already running"; exit 0; }
+
+# Boot stick: removable disk holding EFI/BOOT/BOOTX64.EFI
+U=/mnt/usb; mkdir -p $U
+if [ ! -e $U/EFI/BOOT/BOOTX64.EFI ]; then
+  for b in /sys/block/sd*; do [ "$(cat $b/removable)" = 1 ] || continue
+    for p in /dev/$(basename $b)1 /dev/$(basename $b); do
+      mount -t vfat -o rw,noatime $p $U 2>/dev/null || continue
+      [ -e $U/EFI/BOOT/BOOTX64.EFI ] && break 2; umount $U; done; done
+fi
+[ -e $U/EFI/BOOT/BOOTX64.EFI ] || { log "boot stick not found"; exit 1; }
+V=$U/vyos; mkdir -p $V
+DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
+[ -e $DISK ] || { $LD $Q/bin/qemu-img create -q -f qcow2 $DISK 3500M && log "created $DISK"; }
+
+# One bridge per front port: brpN = { <uplink>.<vlan>, tap vpN }
+nic() { for n in /sys/class/net/*; do [ "$(basename $(readlink -f $n/device 2>/dev/null) 2>/dev/null)" = "$1" ] && basename $n; done; }
+U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
+VLANS="513 512 613 612 713 712 813 812 913 912 1013 1012 1113 1112"   # front port order ge-0/0/0 .. xe-0/0/13
+NET=""; i=0
+for v in $VLANS; do
+  if [ $((i % 2)) = 0 ]; then up=$U1; else up=$U2; fi
+  [ -e /sys/class/net/$up.$v ] || { log "missing $up.$v (switch not up?)"; exit 1; }
+  br=brp$i; tap=vp$i
+  [ -e /sys/class/net/$br ] || brctl addbr $br
+  [ -e /sys/class/net/$tap ] || tunctl -t $tap >/dev/null
+  brctl addif $br $up.$v 2>/dev/null; brctl addif $br $tap 2>/dev/null
+  ip link set $up.$v up; ip link set $tap up; ip link set $br up
+  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((4+i)))"
+  i=$((i+1))
+done
+# mgmt link host <-> VM
+[ -e /sys/class/net/vmgmt ] || { tunctl -t vmgmt >/dev/null; ip addr add 192.168.200.1/24 dev vmgmt; }
+ip link set vmgmt up
+NET="-netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x3 $NET"
+
+CD=""; [ -n "$ISO" ] && CD="-drive file=$ISO,media=cdrom,readonly=on,if=ide"
+$LD $Q/bin/qemu-system-x86_64 -name vyos -machine q35,accel=kvm -cpu host -smp 4 -m 4096 \
+  -nodefaults -display none -L $Q/share -boot order=cd,menu=off \
+  -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
+  -serial telnet:127.0.0.1:5555,server=on,wait=off \
+  -monitor unix:/run/vyos-mon.sock,server=on,wait=off \
+  $NET -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log \
+  && log "VyOS VM started (pid $(cat /run/vyos.pid)), console: telnet 127.0.0.1 5555" \
+  || { log "QEMU failed, see /run/vyos-qemu.log"; exit 1; }

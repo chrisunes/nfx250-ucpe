@@ -1,0 +1,36 @@
+# Working on nfx250-ucpe (instructions for coding agents)
+
+The build spec is [docs/SPEC.md](docs/SPEC.md). The backlog is [docs/TASKS.md](docs/TASKS.md).
+Hardware facts already established are in [docs/hardware-notes.md](docs/hardware-notes.md): read them
+before touching the switch, kernel or boot path. Do not re-derive what is written there.
+
+## One task at a time
+
+1. Take the **first** task in `docs/TASKS.md` whose status is `TODO` (skip `NEEDS-OWNER` and `BLOCKED`).
+   If the owner names a task, take that one instead.
+2. Set it to `DOING`. Do only that task. If you find other work, add it as a new `TODO` row; do not do it.
+3. Meet the task's acceptance criteria. Test on QEMU first; test on the box when the criteria need hardware.
+4. Record evidence in the task row (short: what was run, what it showed). New hardware facts go into
+   `docs/hardware-notes.md`.
+5. Set `DONE` (or `BLOCKED (why)`), commit as `Txx: <summary>`, then stop and report to the owner.
+
+## Hard rules
+
+- **No vendor material, ever.** No Juniper/Insyde firmware, code, modules, keys, certificates, BIOS or flash
+  dumps, Junos images, or offsets/hashes taken from them. Only open, redistributable sources, fetched at build time.
+- **No personal data in the repo**: no real IP addresses, hostnames, user names, home paths, SSH keys, serials
+  or MAC addresses of a specific unit. Use `192.0.2.0/24` / `198.51.100.0/24` for examples.
+- **No third-party binaries committed.** Build scripts fetch and verify sources (checksums/signatures).
+- **Ask the owner first** before: writing the SPI flash, writing or partitioning the internal SSD (it holds
+  Junos), rebooting or power-cycling the box, kexec, or anything that sends traffic onto a network that is not
+  the test LAN.
+- **Never type passwords** (VyOS, BIOS, admin). Ask the owner to type them on the console.
+
+## Talking to the test box
+
+- Serial console: the owner runs `tools/com-bridge.ps1`, which owns the COM port. Agents use the control port
+  `127.0.0.1:3334`; never open the COM port directly. The owner watches read-only on `127.0.0.1:3333` and can
+  type only while `tools/allow-user-write.flag` exists — create it when the owner must type, remove it after.
+- Dev images may enable key-only SSH on the mgmt port (`NFX_DEV_SSH_PUBKEY`, `NFX_DEV_MGMT`); release images
+  must not (R20).
+- VyOS guest console: `telnet 127.0.0.1 5555` on the underlay; scripted with `/opt/vm/vycmd.sh <secs> <file>`.

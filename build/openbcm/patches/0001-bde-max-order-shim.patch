@@ -1,0 +1,16 @@
+diff --git a/sdk-6.5.27/systems/bde/linux/kernel/linux_dma.c b/sdk-6.5.27/systems/bde/linux/kernel/linux_dma.c
+index 1b0e4159..c7e35f66 100644
+--- a/sdk-6.5.27/systems/bde/linux/kernel/linux_dma.c
++++ b/sdk-6.5.27/systems/bde/linux/kernel/linux_dma.c
+@@ -46,6 +46,11 @@
+  * pool will be created and used irrespectively.
+  */
+ 
++/* nfx: MAX_ORDER was renamed in Linux 6.8 */
++#include <linux/mmzone.h>
++#if !defined(MAX_ORDER) && defined(MAX_PAGE_ORDER)
++#define MAX_ORDER (MAX_PAGE_ORDER + 1)
++#endif
+ #include <gmodule.h>
+ #include <linux-bde.h>
+ #include <linux_dma.h>

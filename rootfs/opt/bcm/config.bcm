@@ -1,0 +1,29 @@
+os=unix
+# NFX250-LS1: BCM56063 (Greyhound). Ports 26-29 as 10G Ethernet (26/27 SFP+ xe-0/0/12-13, 28/29 KR to X552)
+pbmp_xport_xe=0x3c000000
+# ge-0/0/0-7: octal PHY on MDIO 0x00-0x07; ge-0/0/8-11: quad PHY on MDIO 0x29-0x2c
+port_phy_addr_2=0x00
+port_phy_addr_3=0x01
+port_phy_addr_4=0x02
+port_phy_addr_5=0x03
+port_phy_addr_6=0x04
+port_phy_addr_7=0x05
+port_phy_addr_8=0x06
+port_phy_addr_9=0x07
+port_phy_addr_10=0x29
+port_phy_addr_11=0x2a
+port_phy_addr_12=0x2b
+port_phy_addr_13=0x2c
+phy_port_primary_and_offset_2=0x0200
+phy_port_primary_and_offset_3=0x0201
+phy_port_primary_and_offset_4=0x0202
+phy_port_primary_and_offset_5=0x0203
+phy_port_primary_and_offset_6=0x0204
+phy_port_primary_and_offset_7=0x0205
+phy_port_primary_and_offset_8=0x0206
+phy_port_primary_and_offset_9=0x0207
+phy_port_primary_and_offset_10=0x0a00
+phy_port_primary_and_offset_11=0x0a01
+phy_port_primary_and_offset_12=0x0a02
+phy_port_primary_and_offset_13=0x0a03
+pbmp_valid=0x3c003ffd

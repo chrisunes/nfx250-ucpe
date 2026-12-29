@@ -1,0 +1,36 @@
+#!/bin/busybox sh
+# nfx250-ucpe underlay /init (RAM-only). Touches no disk.
+# Brings up the switch from /opt/bcm in the background (boot with nfx.noswitch to skip).
+# Kernel command line options:
+#   nfx.noswitch              do not program the switch
+#   nfx.dev.mgmt=<ip>/<len>   DEV BUILDS ONLY: address the I210 mgmt port and start key-only SSH on it
+#   nfx.test=qemu             QEMU smoke test (first NIC is mgmt, 10.0.2.15/24)
+/bin/busybox --install -s /bin
+export PATH=/bin:/sbin
+mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /run /tmp; mount -t devpts devpts /dev/pts; mount -t tmpfs tmpfs /run
+hostname nfx-ucpe; ip link set lo up
+log() { echo "nfx-ucpe: $*" > /dev/console; }
+arg() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | tail -1; }
+log "kernel $(uname -r) up"
+
+# Keep the Intel TCO watchdog fed if the firmware or a previous OS armed it.
+[ -c /dev/watchdog ] && { watchdog -T 60 -t 10 /dev/watchdog && log "watchdog fed"; }
+
+# Switch chip + one VLAN interface per front port, in the background (skips itself if no BCM56063).
+[ -x /opt/bcm/switch-up.sh ] && ! grep -q nfx.noswitch /proc/cmdline && /opt/bcm/switch-up.sh &
+
+# Management port: the I210 at 0000:08:00.0 (dev builds only).
+MG=""; IP=$(arg nfx.dev.mgmt)
+for n in /sys/class/net/*; do
+  [ "$(basename "$(readlink -f "$n/device" 2>/dev/null)" 2>/dev/null)" = "0000:08:00.0" ] && MG=$(basename "$n"); done
+grep -q nfx.test=qemu /proc/cmdline && { MG=eth0; IP=10.0.2.15/24; }
+if [ -n "$MG" ] && [ -n "$IP" ]; then
+  ip link set "$MG" up; ip addr add "$IP" dev "$MG"
+  log "mgmt $MG $IP"
+  if [ -x /bin/dropbear ] && [ -s /root/.ssh/authorized_keys ]; then
+    dropbear -R -s -p "${IP%/*}:22" 2>/run/dropbear.log; log "dropbear rc=$? (key-only, dev build)"
+  fi
+fi
+log "READY"
+exec /sbin/init
