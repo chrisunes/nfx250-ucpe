@@ -26,7 +26,9 @@ cp -r "$REPO/rootfs/opt/vf" "$R/opt/"
 cp "$NFX_BUILD/iproute2-$IPROUTE2_VERSION/ip/ip" "$R/opt/vf/ip"; strip "$R/opt/vf/ip"; chmod 755 "$R"/opt/vf/*
 # flashrom for the documented Secure Boot unlock (read-only by default)
 [ -x "$NFX_BUILD/flashrom-v$FLASHROM_VERSION/build/flashrom" ] && cp "$NFX_BUILD/flashrom-v$FLASHROM_VERSION/build/flashrom" "$R/sbin/"
-chmod 755 "$R"/opt/bcm/*.sh "$R"/opt/vm/*.sh
+# serial console menu, the login shell on ttyS0 (T12)
+cp -r "$REPO/rootfs/opt/menu" "$R/opt/"
+chmod 755 "$R"/opt/bcm/*.sh "$R"/opt/vm/*.sh "$R"/opt/menu/*.sh
 
 if [ -n "${NFX_DEV_SSH_PUBKEY:-}" ]; then
   echo "DEV BUILD: adding dropbear + $(cut -d' ' -f1,3 "$NFX_DEV_SSH_PUBKEY")"

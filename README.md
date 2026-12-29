@@ -67,7 +67,11 @@ Copy `BOOTX64.EFI` to a FAT32 (GPT) USB stick as `EFI/BOOT/BOOTX64.EFI` and boot
 
 ## Running a guest (current dev flow)
 
-Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick, then on the underlay:
+The serial console opens a menu: `1` guest console (Ctrl-X returns), `2` port status, `3` Admin (password:
+T43; dev builds open a root shell), `q` lock. The underlay starts an installed guest at boot by itself.
+
+Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick, then on the underlay
+(menu `3` on a dev build, or SSH):
 
 ```sh
 /opt/vm/vm-up.sh            # VyOS VM, mgmt + one NIC per front port (its VF, or virtio on a bridge)

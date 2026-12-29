@@ -20,7 +20,8 @@ while :; do
   tail -n +$((start+1)) $W/live.log | awk '$1 ~ /^(ge|xe)[0-9]+\(/ { sub(/\(.*/, "", $1); print $1, $3 }' > /run/linkwatch/now
   for p in $PORTS; do
     b=${p%%:*}; r=${p#*:}; dev=${r%:*}; vf=${r#*:}
-    s=$(awk -v b=$b '$1==b {print ($2=="up") ? "up" : "down"}' /run/linkwatch/now)
+    # first answer only: another user of the channel (the console menu's port status) may add a second one
+    s=$(awk -v b=$b '$1==b {print ($2=="up") ? "up" : "down"; exit}' /run/linkwatch/now)
     [ -n "$s" ] || continue
     old=$(cat /run/linkwatch/$b 2>/dev/null)
     [ "$s" = "$old" ] && continue

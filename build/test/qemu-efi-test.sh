@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test: boot $NFX_BUILD/BOOTX64.EFI under OVMF in QEMU/KVM and wait for "nfx-ucpe: READY".
+# Smoke test: boot $NFX_BUILD/BOOTX64.EFI under OVMF in QEMU/KVM and wait for the console menu (after READY).
 # Needs: apt install qemu-system-x86 ovmf. The switch script must report "no BCM56063 ... skipped".
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
@@ -15,9 +15,9 @@ timeout $T qemu-system-x86_64 -name nfx-efi-test $ACC -machine q35 -smp 2 -m 204
   -device qemu-xhci -drive id=cfg,file="$E/cfg.img",format=raw,if=none -device usb-storage,drive=cfg,removable=on -nic none -display none -serial file:"$E/serial.log" -monitor none \
   > "$E/qemu.out" 2>&1 &
 QP=$!
-for i in $(seq 1 $((T-10))); do grep -aq "nfx-ucpe: READY" "$E/serial.log" 2>/dev/null && break; sleep 1; done
+for i in $(seq 1 $((T-10))); do grep -aq "Enter VM serial console" "$E/serial.log" 2>/dev/null && break; sleep 1; done
 sleep 3; kill $QP 2>/dev/null
 grep -a -E "nfx-ucpe|nfx-switch|Kernel command line|Kernel panic|Oops|BUG" "$E/serial.log" | cut -c1-150
 grep -aq "nfx-ucpe: READY" "$E/serial.log" && ! grep -aq -E "Kernel panic|Oops" "$E/serial.log" \
-  && grep -aq "root read-only" "$E/serial.log" && grep -aq -E "config: /dev/sd[a-z]+ \(NFXCFG\)" "$E/serial.log" \
+  && grep -aq "root read-only" "$E/serial.log" && grep -aq "1) Enter VM serial console" "$E/serial.log" && grep -aq -E "config: /dev/sd[a-z]+ \(NFXCFG\)" "$E/serial.log" \
   && echo "PASS after ${i}s" || { echo FAIL; exit 1; }

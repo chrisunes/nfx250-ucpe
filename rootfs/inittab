@@ -1,3 +1,3 @@
 ::sysinit:/bin/true
-ttyS0::respawn:/bin/cttyhack /bin/sh -l
+ttyS0::respawn:/bin/cttyhack /opt/menu/menu.sh
 ::ctrlaltdel:/sbin/reboot
