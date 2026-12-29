@@ -7,6 +7,7 @@
 #  2. the front ports taken out of linkscan: the SDK then treats them as link-forced and enables MAC, MMU
 #     port and FIFOs. (Its link-down handling disables all of those, so a port that is down when the SDK
 #     exits would otherwise stay disabled.)
+#  2b. the copper MACs follow the SerDes speed (10/100/1000) in hardware.
 #  3. the three scanner words that step 2 cleared are written back, every port goes into EPC_LINK_BMAP.
 #  4. bcm.user exits.
 # Boot with nfx.sdk=keep to keep the SDK shell (cmd.in / live.log) for debugging; step 1 still runs.
@@ -28,6 +29,13 @@ CTRL=$(mm 0x008); EN=$(mm 0x00c); SCAN=$(mm 0x03c)
 if grep -q nfx.sdk=keep /proc/cmdline; then log "SDK kept (nfx.sdk=keep), hardware linkscan on"; exit 0; fi
 
 sdk "linkscan SwPortBitMap=xe2,xe3 HwPortBitMap=none" || exit 1
+# Copper ports: the MAC takes speed and duplex from the QSGMII SerDes (ENA_EXT_CONFIG), which follows the
+# PHY's in-band status, so a 10/100 M link works with no SDK to reprogram the MAC (T57).
+for p in 0 1 2 3 4 5 6 7 8 9 10 11; do
+  sdk "modreg COMMAND_CONFIG.ge$p SW_RESET=1
+modreg COMMAND_CONFIG.ge$p ENA_EXT_CONFIG=1
+modreg COMMAND_CONFIG.ge$p SW_RESET=0" || exit 1
+done
 # CPU, ge0-ge11 (2-13), xe0/xe1 (26/27), uplinks xe2/xe3 (28/29); a down port just drops what it is sent
 sdk "setreg EPC_LINK_BMAP 0x3c003ffd" || exit 1
 mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL

@@ -107,8 +107,16 @@ Nothing here is copied from vendor firmware or software.
   each port fully as link-forced (MAC, MMU bit, out of reset). Doing so also clears the CMIC MIIM scanner, so the three words
   hardware linkscan had set are saved before and written back after (BAR2 + 0x11000 + `0x008` control,
   `0x00c` enable, `0x03c` scan-port bitmap `0x14003ffc`). The CMIC then keeps the link bitmap at
-  BAR2 + `0x11018` current in hardware (bit N+2 = ge-0/0/N; bits 26/28 = xe-0/0/12/13 per the scan map, not
-  checked with optics). BAR0 is 32 kB only and reads `0xffffffff` there.
+  BAR2 + `0x11018` current in hardware (bit N+2 = ge-0/0/N). Bits 26/28 (xe-0/0/12/13 in the scan map)
+  are no link source: with an SFP+ loop that has no link they read 1, like every unscanned bit above 13.
+  BAR0 is 32 kB only and reads `0xffffffff` there.
+- **10/100 M copper links without the SDK (T57).** By default the UniMAC speed is set by software only: with
+  the SDK gone, ge-0/0/6 with a 10/100 partner had link but its MAC stayed at 1000 M (`COMMAND_CONFIG`
+  ETH_SPEED=2, `0x180005b`) and received nothing (`GRPKT=0`). Setting ETH_SPEED=1 by hand was not enough.
+  `COMMAND_CONFIG.ENA_EXT_CONFIG=1` makes the MAC take speed and duplex from the QSGMII SerDes, which
+  follows the PHY's in-band status: frames arrive at 100 M and 10 M (PHY advertisement cut to 10 M with
+  `phy raw 0x6 0x4 0x0461` + AN restart), 0 FCS/alignment errors, and 1G ports keep working. The ETH_SPEED
+  field is then ignored. The PHY's own speed: resolve MII registers 4/5 (10/100) and 9/0x0a (1000).
 - **The VF's link state must be "auto" for traffic.** ixgbe VF `state disable` drops everything. T54's
   test with the full sequence failed until the ge4 VF, left disabled by a stopped `linkwatch.sh`, was set
   to `auto`; then ping over the port, down at SDK exit, went through at once.

@@ -1,8 +1,8 @@
 #!/bin/sh
 # ports.sh: read-only port status for the console menu (R16 item 2): the NICs the underlay needs, then the
 # link of every front port and the guest NIC that carries it. Link comes from the bitmap the switch's CMIC
-# keeps in hardware (BAR2 + 0x11018, set up by sdk-detach.sh, T54); the MACs run at a fixed 1G (ge) and
-# 10G (xe). Optics/DOM: later task (T51).
+# keeps in hardware (BAR2 + 0x11018, set up by sdk-detach.sh, T54); copper ports follow the PHY's speed in hardware
+# (10/100/1000, T57; not readable without the SDK, shown as auto), xe ports run at 10G. Optics/DOM: later task (T51).
 pci() { for d in /sys/bus/pci/devices/*; do [ "$(cat $d/vendor) $(cat $d/device)" = "$1" ] && echo ${d##*/}; done; }
 SW=$(pci "0x14e4 0xb063" | head -1); NIC=$(pci "0x8086 0x15ab")
 echo "Switch BCM56063: ${SW:-not found}    10G NICs X552: $(echo $NIC | wc -w) ($(echo $NIC))"
@@ -14,7 +14,7 @@ SCAN=$(devmem $(printf 0x%x $((B + 0x1103c))) 32); V=$(devmem $(printf 0x%x $((B
 echo
 printf '  %-10s %-5s %-6s %s\n' Port Link Speed "Guest NIC"
 i=0; while [ $i -lt 14 ]; do
-  if [ $i -lt 12 ]; then p=ge-0/0/$i; b=$((i+2)); sp=1G; else p=xe-0/0/$i; b=$((i == 12 ? 26 : 28)); sp=10G; fi
+  if [ $i -lt 12 ]; then p=ge-0/0/$i; b=$((i+2)); sp=auto; else p=xe-0/0/$i; b=$((i == 12 ? 26 : 28)); sp=10G; fi
   if [ $(( (V >> b) & 1 )) = 1 ]; then l=up; else l=down; sp=-; fi
   printf '  %-10s %-5s %-6s eth%d\n' $p $l $sp $i; i=$((i+1))
 done
