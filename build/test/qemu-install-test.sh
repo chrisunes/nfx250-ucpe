@@ -7,7 +7,8 @@
 set -uo pipefail
 E=$NFX_BUILD/install-test; rm -rf "$E"; mkdir -p "$E/stick/EFI/BOOT" "$E/stick/nfx-config" "$E/stick/vyos"
 cp "$NFX_BUILD/BOOTX64.EFI" "$E/stick/EFI/BOOT/"
-echo kept > "$E/stick/nfx-config/marker"; echo guest > "$E/stick/vyos/marker"
+echo kept > "$E/stick/nfx-config/marker"; echo '$6$test$not-a-real-hash' > "$E/stick/nfx-config/admin.pw";   # skips the first-boot setup (T44)
+ echo guest > "$E/stick/vyos/marker"
 truncate -s 8G "$E/disk.img"
 if [ -w /dev/kvm ]; then ACC="-accel kvm -cpu host,+x2apic"; T=240; else ACC="-accel tcg -cpu max"; T=900; fi
 

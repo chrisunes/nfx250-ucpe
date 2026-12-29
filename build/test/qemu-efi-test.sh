@@ -6,7 +6,9 @@ HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
 E=$NFX_BUILD/efi-test; rm -rf "$E"; mkdir -p "$E/esp/EFI/BOOT"
 cp "$NFX_BUILD/BOOTX64.EFI" "$E/esp/EFI/BOOT/"; cp /usr/share/OVMF/OVMF_VARS_4M.fd "$E/vars.fd"
 # a removable USB disk labelled NFXCFG: the underlay must find it as its config area (T11)
-truncate -s 8M "$E/cfg.img"; mkfs.ext4 -q -F -L NFXCFG "$E/cfg.img"
+# with an admin password already in it, so the menu (not the first-boot setup, T44) comes up
+mkdir -p "$E/cfgseed"; echo '$6$test$not-a-real-hash' > "$E/cfgseed/admin.pw"
+truncate -s 8M "$E/cfg.img"; mkfs.ext4 -q -F -L NFXCFG -d "$E/cfgseed" "$E/cfg.img"
 # KVM when the user may open /dev/kvm, else plain emulation (slower, e.g. WSL users outside the kvm group)
 if [ -w /dev/kvm ]; then ACC="-accel kvm -cpu host,+x2apic"; T=120; else ACC="-accel tcg -cpu max"; T=300; echo "no /dev/kvm access: using TCG"; fi
 timeout $T qemu-system-x86_64 -name nfx-efi-test $ACC -machine q35 -smp 2 -m 2048 \

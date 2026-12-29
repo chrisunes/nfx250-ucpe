@@ -74,10 +74,13 @@ Copy `BOOTX64.EFI` to a FAT32 (GPT) USB stick as `EFI/BOOT/BOOTX64.EFI` and boot
 
 ## Running a guest (current dev flow)
 
-The serial console opens a menu: `1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin,
-`l` underlay log, `q` lock. The first time Admin is opened it asks you to set the admin password; after that
-it asks for it. Admin offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM; kept in
-`/cfg`), install to the on-board disk, password change, reboot/power off and a recovery root shell. Dev builds
+On the first boot (no admin password yet) the console starts a guided setup: admin password, guest OS found,
+port map (with optional port discovery), VM hardware, switch and guest state, optional install to the on-board
+disk. It can be put off to the next boot and run again from Admin. After that the serial console opens a menu:
+`1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin, `l` underlay log, `q` lock. Admin
+asks for the password and offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM, optics
+feed; kept in `/cfg`), install to the on-board disk, password change, reboot/power off, a recovery root shell,
+port discovery and the setup again. Dev builds
 also show `d`, a root shell without password. The underlay starts an installed guest at boot by itself.
 
 Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick, then on the underlay
@@ -89,7 +92,7 @@ Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boo
 /opt/vm/vm-down.sh          # clean shutdown (ACPI power button), kills QEMU only after a timeout
 ```
 
-The VM boots its disk (`vyos/vyos.qcow2` on the stick, or in `/vm` once installed on the SSD) first and falls back to the ISO while the disk is empty.
+The VM boots its disk (`vyos/vyos.qcow2` on the stick, or in `/vm` once installed on the SSD); the ISO is attached only while the disk is empty (`NFX_VM_CD=1 /opt/vm/vm-up.sh` attaches it anyway).
 To install VyOS onto the disk: start the VM, log in to the live system, run `install image`, answer
 **S** (serial) for the console and `/dev/vda` for the disk, then `poweroff` and run `vm-up.sh` again. The
 installed system keeps its configuration (`commit`, `save`) across VM and underlay restarts, and updates

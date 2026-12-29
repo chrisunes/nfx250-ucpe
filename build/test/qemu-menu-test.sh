@@ -1,6 +1,7 @@
 #!/bin/bash
-# Menu test (T43, T48): boot $NFX_BUILD/BOOTX64.EFI in QEMU with a USB config area and drive the serial menu:
-# Admin sets a password the first time (a random test value made here), a wrong password is refused after a
+# Menu test (T43, T44, T48): boot $NFX_BUILD/BOOTX64.EFI in QEMU with a USB config area and drive the serial menu:
+# the first boot runs the first-boot setup, which sets a password (a random test value made here) and is not
+# shown again once one exists; a wrong password is refused after a
 # delay, VM hardware refuses too much RAM and keeps a valid setting in /cfg/vm.conf across a reboot.
 # The VM gets 6 GiB so that the 3 GiB underlay reserve leaves room for a 1 GiB guest.
 # Needs: qemu-system-x86 ovmf python3.
@@ -47,13 +48,27 @@ run() { n=$1; cp /usr/share/OVMF/OVMF_VARS_4M.fd "$E/vars.fd"
   QP=$!; python3 "$E/drive.py" "$E/$n.sock" "$E/$n.log" $T; rc=$?; sleep 1; kill $QP 2>/dev/null; wait $QP 2>/dev/null; return $rc; }
 
 run a <<EOF
-wait|1) Enter VM serial console
-send|3
+wait|first-boot setup
+wait|Start the setup now?
+send|
 wait|New admin password
 send|$PW
 wait|Repeat it
 send|$PW
 wait|Admin password set.
+wait|2/6 Guest OS
+wait|Run port discovery now
+send|n
+wait|Change the VM hardware now
+send|n
+wait|5/6 Switch and guest
+wait|Install now?
+send|n
+wait|Setup done.
+wait|1) Enter VM serial console
+send|3
+wait|Admin password:
+send|$PW
 wait|3) VM hardware
 send|3
 wait|vCPUs [
@@ -114,5 +129,5 @@ r2=$?
 tr -d '\r' < "$E/a.log" | grep -a -E 'Refused|Saved|Wrong password|Admin password set|VM_|admin.pw' | grep -v printf | cut -c1-120
 tr -d '\r' < "$E/b.log" | grep -a 'Guest now' | cut -c1-120
 grep -aq "$PW" "$E/a.log" && { echo "FAIL: password echoed on the console"; exit 1; }
-[ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" && grep -aq 'VM_OPTICS_FEED=1' "$E/a.log" \
+[ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" && grep -aq 'VM_OPTICS_FEED=1' "$E/a.log" && ! grep -aq 'first-boot setup' "$E/b.log" \
   && grep -aq 'Guest now: 2 vCPUs (1 thread(s) per core), 1024 MB RAM' "$E/b.log" && echo PASS || { echo FAIL; exit 1; }

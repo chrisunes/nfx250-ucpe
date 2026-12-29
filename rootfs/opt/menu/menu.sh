@@ -4,6 +4,9 @@
 # Ctrl-C / Ctrl-\ / Ctrl-Z only redraw the menu. A root shell is reachable only through Admin.
 # Admin (R18, R22, T43): gated by the admin password. There is no default: the first time Admin is opened the
 # password is set. Stored as a sha512-crypt hash in /cfg/admin.pw (root only); 3 s delay after a wrong one.
+# First-boot setup (R19, T44): with no admin password yet the menu starts with a guided setup (password, guest
+# OS, port map, VM hardware, switch and guest, optional install to disk). It can be put off to the next boot
+# and run again from Admin.
 trap ':' INT QUIT TSTP       # caught, not ignored: programs started from here get the default signals back
 DEV=; [ -x /bin/dropbear ] && DEV=1
 PW=/cfg/admin.pw
@@ -41,9 +44,58 @@ vmhw() {
   vm_save $c $t $m $o && echo "Saved. Used at the next VM start ((Re)start the VM below)."
 }
 
+yes_no() { printf '%s [%s] ' "$1" "$2"; read -r a; a=${a:-$2}; case $a in y|Y|yes) return 0;; *) return 1;; esac; }
+
+# guest storage as vm-up.sh uses it (sets V, ISO, sz): disk installed (> 64 MB), installer ISO present
+guest_where() {
+  if grep -q ' /vm ' /proc/mounts; then V=/vm/vyos; else V=/mnt/usb/vyos; fi
+  sz=$(ls -l $V/vyos.qcow2 2>/dev/null | awk '{print $5}'); ISO=$(ls $V/*.iso 2>/dev/null | head -1); }
+guest_state() {
+  guest_where
+  if [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null; then echo running
+  elif [ "${sz:-0}" -gt 67108864 ]; then echo installed
+  elif [ -n "$ISO" ]; then echo iso
+  else echo none; fi
+}
+
+setup() {
+  printf '\n  nfx-ucpe first-boot setup\n\n  No admin password is set yet. These steps set the box up; every step but the first can be skipped.\n'
+  yes_no "  Start the setup now? (n: the menu now, the setup again at the next boot)" y || return 1
+  echo; echo "  1/6 Admin password (needed for Admin)"
+  if [ -s $PW ]; then echo "  already set."
+  else n=0; until setpw; do n=$((n + 1)); [ $n -ge 3 ] && { echo "  No password set: setup stopped, it comes back at the next boot."; return 1; }; done; fi
+  echo; echo "  2/6 Guest OS"
+  guest_where
+  case $(guest_state) in
+    running)   echo "  VyOS is running.";;
+    installed) echo "  VyOS is installed on its disk.";;
+    iso)       echo "  VyOS installer found: $(basename $ISO) (not installed yet).";;
+    none)      echo "  No guest found. Put a VyOS ISO in $V/ and run the setup again (Admin -> s).";;
+  esac
+  echo "  (Other guest OSes and image URLs are not supported yet.)"
+  echo; echo "  3/6 Port map"
+  if [ -s /cfg/ports.map ]; then echo "  Using the port map saved in /cfg/ports.map."; else echo "  Using the built-in port map (ge-0/0/0 .. xe-0/0/13 as labelled on the box)."; fi
+  yes_no "  Run port discovery now (plug a cable into each port in turn)?" n && /opt/menu/discover.sh
+  echo; echo "  4/6 VM hardware"
+  . /opt/vm/vm-conf.sh; echo "  Guest: $VM_CPUS vCPUs, $VM_MEM_MB MB RAM (host defaults unless changed)."
+  yes_no "  Change the VM hardware now?" n && vmhw
+  echo; echo "  5/6 Switch and guest"
+  if [ -s /run/ports.map ]; then echo "  The switch was programmed at boot:"; /opt/menu/ports.sh | sed -n '1,18p'
+  else echo "  The switch is not up (see the underlay log, menu l)."; fi
+  case $(guest_state) in
+    running)   echo "  The guest is running: menu 1 opens its console.";;
+    installed) yes_no "  Start the guest now?" y && /opt/vm/vm-up.sh;;
+    iso)       yes_no "  Start the VyOS installer now? (then menu 1, log in, run 'install image')" n && /opt/vm/vm-up.sh;;
+    none)      echo "  No guest to start.";;
+  esac
+  echo; echo "  6/6 Install to the on-board disk (optional; erases that disk: take a backup first, see the project docs, ssd-install.md)"
+  if yes_no "  Install now?" n; then /opt/install/install-disk.sh list; printf '  Disk to install on (e.g. sda), empty cancels: '; read -r d
+    [ -n "$d" ] && /opt/install/install-disk.sh install "$d"; fi
+  echo; echo "  Setup done. Admin -> s runs it again."
+}
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -55,6 +107,7 @@ admin_menu() {
       6) printf 'Reboot now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; reboot; } ;;
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
       9) /opt/menu/discover.sh ;;
+      s|S) setup ;;
       8) echo "Recovery root shell; 'exit' returns to the menu."; ( trap - INT QUIT TSTP; cd /root; exec /bin/sh -l ) ;;
       b|B|"") return ;;
       *) echo "unknown choice: $c" ;;
@@ -66,6 +119,9 @@ lock() {
   clear; echo "nfx-ucpe: console locked. Press Enter."
   read -r _ || sleep 1
 }
+
+# once per boot (the menu is restarted by init): put off until the next boot when declined
+[ -s $PW ] || [ -e /run/setup-shown ] || { : > /run/setup-shown; setup; }
 
 while :; do
   printf '\n  nfx-ucpe  %s\n\n  1) Enter VM serial console\n  2) Port status / optics\n  3) Admin\n  l) Underlay log\n  q) Lock\n' \
