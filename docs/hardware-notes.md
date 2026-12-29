@@ -155,6 +155,11 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
     for VF promisc/allmulti) also lets the guest change it, which would break the mapping.
   - In this mode the PF's own `<uplink>.<S-tag>` interfaces cannot send (their tags go out as 0x8100 and
     the PF MAC has no S-VLAN), so it is VF-only on that PF, like the vendor stack.
+- **Never reset an X552 function through sysfs** (`/sys/bus/pci/devices/<PF>/reset`): the FLR clears TX
+  enable and the VLAN filter (VFTA/VLVF) and ixgbe does not notice; a link down/up restores TX but not the
+  filter. `echo 1 > sriov_numvfs; echo 0 > sriov_numvfs` forces a full reinit and restores both.
+- The X552 ports on this board carry an unprogrammed default MAC (Intel OUI + zeros, or a placeholder);
+  the I210 mgmt port has the unit's own MAC. VF MACs are derived from the I210 (T31).
 - Loop tests leave learned test MACs on the wrong ports (`l2 show`); clear them (`l2 clear MACaddress=…`)
   between test runs or unicast is dropped as "same port" (RDBGC0).
 

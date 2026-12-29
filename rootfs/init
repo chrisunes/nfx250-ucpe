@@ -3,6 +3,7 @@
 # Brings up the switch from /opt/bcm in the background (boot with nfx.noswitch to skip).
 # Kernel command line options:
 #   nfx.noswitch              do not program the switch
+#   nfx.datapath=vf           one SR-IOV VF per front port for the guest (default: VLAN interfaces + bridges)
 #   nfx.dev.mgmt=<ip>/<len>   DEV BUILDS ONLY: address the I210 mgmt port and start key-only SSH on it
 #   nfx.test=qemu             QEMU smoke test (first NIC is mgmt, 10.0.2.15/24)
 /bin/busybox --install -s /bin

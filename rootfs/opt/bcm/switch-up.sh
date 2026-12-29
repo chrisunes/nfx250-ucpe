@@ -27,6 +27,8 @@ U1=$(nic 0000:03:00.0); U2=$(nic 0000:03:00.1)
 # The X552 parents get their maximum (9710) so the S-tag and customer C-tags fit on top.
 UMTU=${UMTU:-9600}
 for u in $U1 $U2; do ip link set $u mtu 9710 2>/dev/null || ip link set $u mtu $UMTU; ip link set $u up; done
+# nfx.datapath=vf: one SR-IOV VF per front port for the guest, no VLAN interfaces on the host (T31)
+if grep -q nfx.datapath=vf /proc/cmdline; then exec /opt/vf/vf-up.sh; fi
 for v in 513 613 713 813 913 1013 1113; do vconfig add $U1 $v >/dev/null && ip link set $U1.$v mtu $UMTU up; done
 for v in 512 612 712 812 912 1012 1112; do vconfig add $U2 $v >/dev/null && ip link set $U2.$v mtu $UMTU up; done
 sleep 5
