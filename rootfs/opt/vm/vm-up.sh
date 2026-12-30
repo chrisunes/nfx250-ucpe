@@ -26,6 +26,9 @@ else
   [ -e $U/EFI/BOOT/BOOTX64.EFI ] || { log "no guest storage: neither /vm nor the boot stick"; exit 1; }
   V=$U/vyos
 fi
+# NFX_VM_DIR=<name>: run another guest from <name>/ next to vyos/ (its disk is still vyos.qcow2), e.g. to test
+# other guest OSes (T45) without touching the VyOS disk
+V=${V%/vyos}/${NFX_VM_DIR:-vyos}
 mkdir -p $V
 DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
 # vm-up.sh auto (started at boot once the datapath is up): only a guest that is installed on its disk
@@ -85,7 +88,9 @@ done < /run/ports.map
 fi
 # guest eth0 on the mgmt LAN: tap vmgmt in the bridge "mgmt" with the I210 (made by /init, T55)
 [ -e /sys/class/net/vmgmt ] || tunctl -t vmgmt >/dev/null
-if [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
+# NFX_VM_MGMT=off: eth14 gets a link but no way out (a test guest that would serve DHCP on its LAN side)
+if [ "${NFX_VM_MGMT:-}" = off ]; then [ -e /sys/class/net/vmgmt/master ] && brctl delif mgmt vmgmt; log "guest mgmt NIC isolated"
+elif [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
 else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
 NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
