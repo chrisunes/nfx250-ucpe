@@ -51,6 +51,26 @@ fetch_ui() {
   printf '  Its sha256 (64 hex digits, from the download page): '; read -r h
   /opt/vm/fetch.sh "$u" "$h"; }
 
+# underlay A/B slots (T94, R36): what runs, what each slot holds, the last trial result
+slots_ui() {
+  c=$(/opt/install/slot.sh current)
+  case $c in A|B) echo "  Running: slot $c (on-board disk).";; *) echo "  Running from the boot stick (no slots: install to the on-board disk first, Admin -> 4)."; return 1;; esac
+  /opt/install/install-disk.sh slots | sed 's/^/  /'
+  s=$(/opt/install/slot.sh status); [ -n "$s" ] && echo "  ! $s"; return 0; }
+
+# Upgrade underlay (T94, R33, R36): upgrade.sh writes the slot that is not running and boots it once; the health
+# check (T92) then confirms it or the box comes back to the running slot by itself
+upgrade_ui() {
+  slots_ui || return
+  [ "$c" = A ] && t=B || t=A
+  echo "  The new image goes into slot $t; slot $c (running) is not touched. Until owner-signed images exist (T93),"
+  echo "  its sha256 is the only check."
+  printf '  Image: URL (http:// or https://) or a file (e.g. /mnt/usb/nfx-new.efi), empty cancels: '; read -r u; [ -n "$u" ] || return
+  printf '  Its sha256 (64 hex digits): '; read -r h
+  printf '  Version label (letters, digits, . _ + -; empty: from the sha256): '; read -r v
+  printf '  Write slot %s and reboot into it once? Type "yes": ' $t; read -r y; [ "$y" = yes ] || { echo "  Cancelled."; return; }
+  /opt/install/upgrade.sh "$u" "$h" ${v:+--version "$v"}; }
+
 yes_no() { printf '%s [%s] ' "$1" "$2"; read -r a; a=${a:-$2}; case $a in y|Y|yes) return 0;; *) return 1;; esac; }
 
 # guest storage as vm-up.sh uses it (sets V, ISO, sz): disk installed (> 64 MB), installer ISO present
@@ -104,7 +124,7 @@ setup() {
 }
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  s) First-boot setup again\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -117,6 +137,8 @@ admin_menu() {
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
       9) /opt/menu/discover.sh ;;
       g|G) fetch_ui ;;
+      u|U) upgrade_ui ;;
+      v|V) slots_ui ;;
       s|S) setup ;;
       8) echo "Recovery root shell; 'exit' returns to the menu."; ( trap - INT QUIT TSTP; cd /root; exec /bin/sh -l ) ;;
       b|B|"") return ;;

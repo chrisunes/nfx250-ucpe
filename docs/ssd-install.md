@@ -70,7 +70,7 @@ slots on the USB stick (T81).
 
 ## Updating an installed box
 
-`/opt/install/upgrade.sh <url|file> <sha256> [--version <text>] [--no-reboot]` (T91) writes the new image into
+From the serial menu: **Admin -> u) Upgrade underlay** (asks for the URL or file, its sha256 and a version label, then "yes"); **Admin -> v)** shows the running slot, both slots' versions and the last trial result (T94). Underneath, `/opt/install/upgrade.sh <url|file> <sha256> [--version <text>] [--no-reboot]` (T91) writes the new image into
 the slot that is **not** running, checks the copy and that the running slot did not change, and reboots into
 the new slot once (`BootNext`). On that trial boot the health check (T92) confirms it (it then boots first)
 or reboots back into the old slot; the menu shows the result, `install-disk.sh slots` the state. A URL is
