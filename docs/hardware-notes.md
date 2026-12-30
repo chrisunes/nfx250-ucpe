@@ -36,6 +36,7 @@ Nothing here is copied from vendor firmware or software.
   keeps answering until the reset. A kernel panic prints on the console (loglevel 3 keeps emerg..crit) and
   reboots after 10 s (`panic=10`); OOM kills (KERN_ERR) do not reach the console.
 - Busybox on the underlay has no `pkill`, `nohup` or `ip link add type vlan`: use `kill`, `setsid`, `vconfig`.
+  Its `dmesg` has no `-l` (level filter): use `dmesg -r | grep -E '^<[0-3]>'` for err..emerg.
 - **Boot order (T07, read only, efivarfs mounted `ro`)**: the firmware has four load options, `Boot0000`
   `HDD00.1` and `Boot0003` `HDD00.8` (two entries on the internal SSD), `Boot0001` `ETH00` (PXE on the mgmt
   port; its name carries the unit's MAC, which Linux does not see on the I210) and `Boot0002` `USB00`.
