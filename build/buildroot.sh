@@ -20,6 +20,13 @@ if [ ! -d OpenBCM ]; then
   git -C OpenBCM sparse-checkout set "$OPENBCM_SDK"
 fi
 git -C OpenBCM checkout -q "$OPENBCM_COMMIT"; git -C OpenBCM checkout -q -- "$OPENBCM_SDK"; git -C OpenBCM clean -q -fdx -- "$OPENBCM_SDK"
+# dropbear newer than the release's (T113): the signed upstream tarball, unpacked, used by Buildroot's own
+# dropbear package as its source tree (OVERRIDE_SRCDIR in $O/local.mk, below). An override skips the extract
+# step, so the package's post-extract hooks (its localoptions.h lines) run after the copy instead.
+D=dropbear-$DROPBEAR_VERSION
+[ -f $D.tar.bz2 ] || wget -q https://matt.ucc.asn.au/dropbear/releases/$D.tar.bz2
+verify_detached $D.tar.bz2 https://matt.ucc.asn.au/dropbear/releases/$D.tar.bz2.asc dropbear
+[ -f $D/.nfx-unpacked ] || { rm -rf $D; tar xjf $D.tar.bz2 && touch $D/.nfx-unpacked; }
 # Buildroot does not accept paths with spaces: build from a copy of the external tree in the work area
 X=$NFX_BUILD/br-ext; rm -rf $X; cp -r "$HERE/buildroot-ext" $X
 # nor a PATH with spaces (WSL appends the Windows PATH): keep only the entries without
@@ -27,12 +34,13 @@ PATH=$(echo "$PATH" | tr : "\n" | grep -v "[[:space:]]" | paste -sd:)
 O=$NFX_BUILD/br; mkdir -p $O $NFX_BUILD/dl
 M="make -C $NFX_BUILD/buildroot-$V O=$O BR2_EXTERNAL=$X BR2_DL_DIR=$NFX_BUILD/dl"
 [ -f $O/.config ] && [ $O/.config -nt "$HERE/buildroot-ext/configs/nfx250_defconfig" ] || $M nfx250_defconfig > /dev/null
+printf '%s\n' "DROPBEAR_OVERRIDE_SRCDIR = $NFX_BUILD/$D" 'DROPBEAR_POST_RSYNC_HOOKS += $(DROPBEAR_POST_EXTRACT_HOOKS)' > $O/local.mk
 # Buildroot does not notice when our inputs of a package change: rebuild a package from scratch when they did
 # (OpenBCM's kernel modules also when the kernel's inputs change)
 B=$X     # the copy: no spaces in its path
 K="$B/board/nfx250/linux.config $B/board/nfx250/patches/linux"
 for p in "linux:$K" "openbcm:$B/package/openbcm $K" \
-         "busybox:$B/board/nfx250/busybox.config" "seabios:$B/package/seabios"; do
+         "busybox:$B/board/nfx250/busybox.config" "seabios:$B/package/seabios" "dropbear:$O/local.mk"; do
   n=${p%%:*}; s=$( (echo "$OPENBCM_COMMIT"; find ${p#*:} -type f | sort | xargs cat) | sha256sum | cut -c1-16)
   [ "$(cat $O/.nfx-$n 2>/dev/null)" = "$s" ] && continue
   [ -e $O/.nfx-$n ] && { echo "buildroot: $n inputs changed, rebuilding it"; $M $n-dirclean > /dev/null; }
