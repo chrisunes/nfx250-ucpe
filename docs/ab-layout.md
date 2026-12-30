@@ -63,9 +63,11 @@ confirm steps.
    T90–T92) *before* anything is written; mount the inactive slot; write `nfx.efi.new`, `fsync`, rename to
    `nfx.efi`; write `version` and `sha256`; unmount. The running slot and `NFXESP` are not touched.
 2. **Arm**: `slot.state` in `/cfg` records `good=A trying=B since=<time>`; set `BootNext` = slot B; reboot.
-3. **Health check** in the new slot, from `init` once the guest has been started: switch up, 14 VFs ready,
+3. **Health check** in the new slot (`rootfs/opt/install/slot.sh boot`, started by `init`; T92): switch up, 14 VFs ready,
    guest serial shows its login prompt, all within 10 minutes (the box needs about 3 today: ~70 s to the underlay, ~110 s for the guest). The iTCO
-   watchdog stays armed by `watchdogd` throughout, so a hang resets the box.
+   watchdog stays armed by `watchdogd` throughout, so a hang resets the box. The time limit is
+   `HEALTH_TIMEOUT` in `/cfg/health.conf` (seconds, default 600). Without the switch chip (QEMU) the switch
+   and VF checks are skipped; without an installed guest (or with `nfx.vm=off`) the guest check is skipped.
 4. **Confirm** on success: `BootOrder` = B first, A second; copy B's image to `NFXESP`;
    `slot.state` = `good=B`. **On failure or timeout**: log the reason in `/cfg/slot.state`, reboot → the
    firmware boots A, which sees `trying=B` without `good=B` and shows "upgrade to <version> failed: <reason>"

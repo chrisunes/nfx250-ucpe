@@ -81,5 +81,7 @@ if [ -n "$MG" ] && [ -n "$IP" ]; then
     dropbear -R -s -p "${IP%/*}:22" 2>/run/dropbear.log; log "dropbear rc=$? (key-only, dev build)"
   fi
 fi
+# A/B slots (T92): on a trial boot, the health check confirms this slot or reboots into the known-good one
+[ -x /opt/install/slot.sh ] && setsid /opt/install/slot.sh boot > /dev/null 2>&1 < /dev/null &
 log "READY"
 exec /sbin/init

@@ -183,6 +183,7 @@ slots() {
     [ -n "$n" ] && [ "$n" = "$cur" ] && state="running"
     case $st in *" good=$s "*) state="${state:+$state, }good";; esac
     case $st in *" trying=$s "*) state="${state:+$state, }trying";; esac
+    case $st in *" failed=$s "*) state="${state:+$state, }failed";; esac
     [ -n "$n" ] && [ "$n" = "$nxt" ] && state="${state:+$state, }boots next"
     v=""; h=""; if mount -t vfat -o ro $p $M 2>/dev/null; then v=$(cat $M/version 2>/dev/null); h=$(cut -c1-16 $M/sha256 2>/dev/null); umount $M; fi
     printf '  slot %s  %-10s version %-14s sha256 %s...  %s\n' $s $p "${v:--}" "${h:--}" "$state"

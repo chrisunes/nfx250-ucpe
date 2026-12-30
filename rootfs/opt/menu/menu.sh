@@ -136,6 +136,7 @@ lock() {
 [ -s $PW ] || [ -e /run/setup-shown ] || { : > /run/setup-shown; setup; }
 
 while :; do
+  s=$(/opt/install/slot.sh status 2>/dev/null); [ -n "$s" ] && printf '\n  ! %s\n' "$s"   # A/B upgrade result (T92)
   printf '\n  nfx-ucpe  %s\n\n  1) Enter VM serial console\n  2) Port status / optics\n  3) Admin\n  4) Underlay log\n  q) Lock\n' \
     "$(cut -d' ' -f1 /proc/uptime | cut -d. -f1 | awk '{printf "up %dd %02d:%02d", $1/86400, $1%86400/3600, $1%3600/60}')"
   [ -n "$DEV" ] && printf '  d) DEV BUILD: recovery root shell without password\n'
