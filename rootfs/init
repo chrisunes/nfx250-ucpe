@@ -55,6 +55,14 @@ fi
 V=$(findfs LABEL=NFXVM 2>/dev/null)
 ours "$V" && mount -t ext4 -o rw,noatime $V /vm && log "guest storage: $V (NFXVM)"
 
+# Boot record (T47): time and the PCH reset / power-failure status bytes (LPC config 0xa0..0xa7, GEN_PMCON_1..3,
+# read only, raw), one line per boot in /cfg/boot.log (last 200 kept) and in the underlay log. A TCO watchdog
+# reset leaves no trace the OS can read on this box (hardware-notes.md), so boot times are the evidence.
+P=$(od -An -tx1 -j160 -N8 /sys/bus/pci/devices/0000:00:1f.0/config 2>/dev/null | tr -d ' ')
+log "boot: PCH pmcon ${P:-?}"
+if grep -q ' /cfg ' /proc/mounts; then
+  { tail -n 199 /cfg/boot.log 2>/dev/null; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) pmcon=${P:-?} $(uname -r)"; } > /cfg/boot.log.new && mv /cfg/boot.log.new /cfg/boot.log
+fi
 # Keep the Intel TCO watchdog fed if the firmware or a previous OS armed it.
 [ -c /dev/watchdog ] && { watchdog -T 60 -t 10 /dev/watchdog && log "watchdog fed"; }
 

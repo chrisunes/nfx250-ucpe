@@ -28,8 +28,10 @@ O=$NFX_BUILD/br; mkdir -p $O $NFX_BUILD/dl
 M="make -C $NFX_BUILD/buildroot-$V O=$O BR2_EXTERNAL=$X BR2_DL_DIR=$NFX_BUILD/dl"
 [ -f $O/.config ] && [ $O/.config -nt "$HERE/buildroot-ext/configs/nfx250_defconfig" ] || $M nfx250_defconfig > /dev/null
 # Buildroot does not notice when our inputs of a package change: rebuild a package from scratch when they did
+# (OpenBCM's kernel modules also when the kernel's inputs change)
 B=$X     # the copy: no spaces in its path
-for p in "linux:$B/board/nfx250/linux.config $B/board/nfx250/patches/linux" "openbcm:$B/package/openbcm" \
+K="$B/board/nfx250/linux.config $B/board/nfx250/patches/linux"
+for p in "linux:$K" "openbcm:$B/package/openbcm $K" \
          "busybox:$B/board/nfx250/busybox.config" "seabios:$B/package/seabios"; do
   n=${p%%:*}; s=$( (echo "$OPENBCM_COMMIT"; find ${p#*:} -type f | sort | xargs cat) | sha256sum | cut -c1-16)
   [ "$(cat $O/.nfx-$n 2>/dev/null)" = "$s" ] && continue

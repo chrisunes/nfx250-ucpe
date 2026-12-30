@@ -22,6 +22,10 @@ mkdir -p /run/linkwatch
 # (no two runs at once), and sets each to the speed of the module now in it (nothing if already right).
 cage() { c=$(devmem 0xfc800088 32 2>/dev/null); [ "$c" = 0xFFFFFFFF ] && c=0; echo $(( c & 0x77 )); }
 C=$(cage); CN=$C; CT=0
+# T47/T68: log the whole link bitmap and FPGA 0x84 / 0x88 (optics control and status, ALM LED) when one of them
+# changes and the new value holds for two reads (so the single 0 reads of a 1G SFP+ port are not logged)
+brd() { echo "$v $(devmem 0xfc800084 32 2>/dev/null) $(devmem 0xfc800088 32 2>/dev/null)"; }
+v=$(devmem $R 32); BL=$(brd); BP=$BL; log "board: link bitmap, FPGA 0x84, 0x88 = $BL"
 while :; do
   k=$(cage)
   if [ $k != $CN ]; then CN=$k; CT=0
@@ -31,6 +35,7 @@ while :; do
     fi
   fi
   v=$(devmem $R 32)
+  BN=$(brd); [ "$BN" != "$BL" ] && [ "$BN" = "$BP" ] && { log "board: $BL -> $BN (up $(cut -d' ' -f1 /proc/uptime) s)"; BL=$BN; }; BP=$BN
   for p in $PORTS; do
     name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; dev=${r%%:*}; r=${r#*:}; vf=${r%%:*}; r=${r#*:}; i=${r%%:*}; mode=${r#*:}
     s=down; [ $(( (v >> b) & 1 )) = 1 ] && s=up; n=1; [ $s = down ] && n=$(need $name)

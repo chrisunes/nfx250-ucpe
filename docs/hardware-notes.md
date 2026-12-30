@@ -25,6 +25,16 @@ Nothing here is copied from vendor firmware or software.
 - **kexec from the vendor OS** additionally needs the vendor FPGA driver unloaded first (its reboot notifier
   triggers a board reset) and the TCO watchdog stopped. Native boot avoids all of this.
 - **Watchdog**: the iTCO watchdog may be armed by firmware; the underlay feeds it (`watchdog -T 60 -t 10`).
+  **A TCO reset leaves no trace (T47, 2026-12-30)**: with the feeder killed (`kill -9`, no magic close) the box
+  resets about 60 s later and boots normally, and afterwards SECOND_TO_STS (TCO2_STS bit 1) is already clear
+  when the driver probes (tested with a patched `iTCO_wdt` that reads it first: bootstatus stayed 0) and the
+  PCH GEN_PMCON bytes (LPC config `0xa0..0xa7`) are unchanged. So a watchdog reset looks like any warm reboot
+  to the next boot: tell it apart by the serial console and an SSH poll. A `reboot` prints
+  `reboot: Restarting system` and the kernel is up ~39 s later; a watchdog reset prints nothing (the
+  `watchdog did not stop!` line appears only because the feeder was killed by hand) and the next kernel line
+  comes ~97 s after the feeder stopped. For a hang SSH dies with the console; when only the feeder died, SSH
+  keeps answering until the reset. A kernel panic prints on the console (loglevel 3 keeps emerg..crit) and
+  reboots after 10 s (`panic=10`); OOM kills (KERN_ERR) do not reach the console.
 - Busybox on the underlay has no `pkill`, `nohup` or `ip link add type vlan`: use `kill`, `setsid`, `vconfig`.
 - **Boot order (T07, read only, efivarfs mounted `ro`)**: the firmware has four load options, `Boot0000`
   `HDD00.1` and `Boot0003` `HDD00.8` (two entries on the internal SSD), `Boot0001` `ETH00` (PXE on the mgmt

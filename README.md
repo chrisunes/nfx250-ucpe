@@ -135,6 +135,7 @@ Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordi
 | `build/` | build scripts; fetch and verify all sources |
 | `rootfs/` | underlay init, switch config (`opt/bcm`), VF datapath (`opt/vf`), VM scripts (`opt/vm`), menu (`opt/menu`), installer (`opt/install`) |
 | `tools/com-bridge.ps1` | Windows helper that shares the serial console between a person and an agent |
+| `tools/serial-capture.ps1` | long-running, timestamped capture of the console from the bridge's read-only port (for unattended faults) |
 | `CLAUDE.md` | rules for coding agents working on this repo |
 
 ## License
