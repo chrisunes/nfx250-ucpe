@@ -70,12 +70,12 @@ slots on the USB stick (T81).
 
 ## Updating an installed box
 
-By hand until the upgrade step exists (upgrader T91, health check T92): write the new image into the slot that is **not**
-running (`install-disk.sh slots` shows which), as `EFI/nfx/nfx.efi` with its `version` and `sha256`, then
-try it once with `/opt/install/efiboot.sh next <its Boot####>` and reboot. If it does not come up, the next
-reset (or the watchdog) boots the old slot again. Once it works, make it first:
-`/opt/install/efiboot.sh order <new>,<old>,...` and copy it to `NFXESP`'s `EFI/BOOT/BOOTX64.EFI`.
-
+`/opt/install/upgrade.sh <url|file> <sha256> [--version <text>] [--no-reboot]` (T91) writes the new image into
+the slot that is **not** running, checks the copy and that the running slot did not change, and reboots into
+the new slot once (`BootNext`). On that trial boot the health check (T92) confirms it (it then boots first)
+or reboots back into the old slot; the menu shows the result, `install-disk.sh slots` the state. A URL is
+fetched with a DHCP address on the mgmt port held only for the download. Until owner-signed images exist
+(T90, T93) the sha256 is the only check.
 ## Going back (recovery, R31)
 
 | Situation | What to do |
