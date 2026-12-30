@@ -43,5 +43,6 @@ Any task that changes the image size updates the tables below.
 | T10 | dev 25 474 560 (was 36 681 216) | 16 718 632 (squashfs xz 15 970 304 inside) | Buildroot userland: QEMU 10.2.0 against musl, KVM only, 11 small libraries (32.5 MB raw, was 62 MB with 40+ glibc libraries), SeaBIOS and option ROMs from source, no iPXE ROM; busybox 1.15 MB (was 2.5 MB, glibc) |
 | T38 | dev 26 187 264 (+712 704) | 17 368 322 (squashfs xz 16 617 472 inside) | static iproute2 `tc` (1.66 MB raw) for the transparent per-port path; kernel tc core with clsact, matchall, mirred and vlan actions only |
 | T110 | dev 23 778 816 (−2 408 448) | 15 012 075 (squashfs xz 14 262 272 inside) | everything from Buildroot against one musl: `bcm.user` static musl 38.8 MB raw (was 39.9 MB glibc), `ip` + `tc` dynamic 1.09 MB (were static, `tc` alone 1.66 MB), flashrom 0.92 MB, shared `libc.so` 0.62 MB, `libpci` and `libz` the only other libraries in `/lib`. xz on the initramfs instead of gzip -1 would save 0.1 MB (the root inside is already xz), so it stays gzip |
+| T114 | dev 23 225 344 (−553 472) | 15 012 461 | kernel 1360 → 1315 built-in options: no netconsole/netpoll, BPF syscall, HID, PS/2 keyboard, PIIX, CD-ROM, macvlan, EFI mixed mode |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

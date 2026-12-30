@@ -19,8 +19,8 @@ for f in 0 1 2; do [ -e /proc/self/fd/$f ] || eval "exec $f<>/dev/null"; done
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts
 mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs -o mode=1777 tmpfs /tmp
 hostname nfx-ucpe; ip link set lo up
-# no kernel addresses or kernel log for non-root, no unprivileged BPF (P6; the underlay has only root anyway)
-for s in kptr_restrict=2 dmesg_restrict=1 unprivileged_bpf_disabled=2; do echo ${s#*=} > /proc/sys/kernel/${s%=*}; done 2>/dev/null
+# no kernel addresses or kernel log for non-root (P6; the underlay has only root anyway; the kernel has no BPF, T114)
+for s in kptr_restrict=2 dmesg_restrict=1; do echo ${s#*=} > /proc/sys/kernel/${s%=*}; done 2>/dev/null
 # Underlay messages (all nfx-* scripts) go to /run/nfx.log, readable from the menu; dev builds (dropbear in the
 # image) also print them on the console, release builds keep the console quiet (R17a, T49).
 if [ -x /bin/dropbear ]; then ln -s /dev/console /run/nfx-console; else ln -s /dev/null /run/nfx-console; fi
