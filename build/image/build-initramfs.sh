@@ -1,17 +1,18 @@
 #!/bin/bash
 # Assemble the underlay initramfs from rootfs/ plus the built components.
 #   NFX_DEV_SSH_PUBKEY=<file>  DEV BUILDS ONLY: add static dropbear and this public key (key-only root SSH)
-# Uses the build host's static busybox (Ubuntu: apt install busybox-static) until Buildroot (T10).
+# busybox: built from verified source by build/userland/build-busybox.sh (T107), static.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"; REPO=$(cd "$HERE/../.." && pwd)
 R=$NFX_BUILD/rootfs; O=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/build/linux/user/x86-smp_generic_64-2_6
 rm -rf "$R"; mkdir -p "$R"/{bin,sbin,usr/bin,usr/sbin,etc,proc,sys,dev,run,tmp,root,mnt/usb,opt,cfg,vm}
-cp "$(command -v busybox)" "$R/bin/busybox"; file "$R/bin/busybox" | grep -q static || { echo "busybox must be static"; exit 1; }
+cp "$NFX_BUILD/busybox-$BUSYBOX_VERSION/busybox" "$R/bin/busybox"; file "$R/bin/busybox" | grep -q static || { echo "busybox must be static"; exit 1; }
 # the root is read-only (R23): make the applet links now, not at boot
 for a in $("$R/bin/busybox" --list-full); do [ -e "$R/$a" ] || ln -s /bin/busybox "$R/$a"; done
 cp "$REPO/rootfs/init" "$R/init"; chmod 755 "$R/init"
 cp "$REPO/rootfs/inittab" "$R/etc/inittab"
 printf 'root:x:0:0:root:/root:/bin/sh\n' > "$R/etc/passwd"; printf 'root:*:0:\n' > "$R/etc/group"; printf '/bin/sh\n' > "$R/etc/shells"
+ln -s /run/resolv.conf "$R/etc/resolv.conf"   # DNS only while a guest image is downloaded (dhcp.sh, T40)
 
 # switch: OpenBCM user space + BDE modules + our config
 cp -r "$REPO/rootfs/opt/bcm" "$R/opt/"

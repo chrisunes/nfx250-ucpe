@@ -7,6 +7,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 "$HERE/kernel/build-kernel.sh"
 "$HERE/openbcm/build-openbcm.sh"
+"$HERE/userland/build-busybox.sh"
 "$HERE/userland/build-flashrom.sh"
 [ -n "${NFX_DEV_SSH_PUBKEY:-}" ] && "$HERE/userland/build-dropbear.sh"
 "$HERE/qemu/package-qemu.sh"

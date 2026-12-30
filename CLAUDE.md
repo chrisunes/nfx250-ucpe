@@ -22,7 +22,8 @@ before touching the switch, kernel or boot path. Do not re-derive what is writte
   VFs/links and run the guest. Every added binary, library, kernel option, daemon or file has to be needed by
   a requirement; prefer a kernel feature or a few lines of shell over a new program; remove stopgaps once their
   replacement lands. Record the image size (`BOOTX64.EFI`, initramfs) in the evidence of any task that
-  changes it, and explain growth.
+  changes it, and explain growth. Size budget set by the owner: `BOOTX64.EFI` well under 512 MB, ideally
+  under 100 MB.
 - **Everything in the repo is written in English**: docs, comments, commit messages, task rows. (Talking to
   the owner may happen in any language.)
 - **No vendor material, ever.** No Juniper/Insyde firmware, code, modules, keys, certificates, BIOS or flash
