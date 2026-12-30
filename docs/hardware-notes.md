@@ -41,6 +41,11 @@ Nothing here is copied from vendor firmware or software.
   mind when the stick is pulled.
 - busybox init: the console shell must be bound to the tty (`ttyS0::respawn:/bin/cttyhack /bin/sh -l`);
   `::respawn:-/bin/sh` on `/dev/console` dies at once and the console accepts no input.
+- **No fds 0-2 at boot (T110)**: the initramfs has no `/dev/console` node, so the kernel starts stage1-init, and
+  through `switch_root` also `/init`, with fds 0-2 closed. A daemon started from there gets its first socket as
+  fd 0 and its own `daemon()` then `dup2`s `/dev/null` over it: Buildroot's dropbear 2026.91 lost its listening
+  socket that way and spun at 100 % CPU on `accept(0)` = `ENOTSOCK` (seen with a ptrace RIP sample; SSH dead,
+  console fine). `/init` now opens `/dev/null` on any missing fd 0-2 right after mounting devtmpfs.
 
 ## Switch: BCM56063 (Greyhound) with OpenBCM
 
@@ -71,7 +76,7 @@ Nothing here is copied from vendor firmware or software.
   - The chip's LED scan fills the LEDUP0 data RAM (`CMIC_LEDUP0_DATA_RAM(i)`, BAR2 + `0x20400` + 4i) with
     two status bytes per port by itself, also with no SDK: `pushst` bit 7 (LINKUP) follows the cable
     (`0xf8` → `0x78` on unplug); bit 8 (LINKEN) is set on every port, up or down, so it is no link indicator.
-    Our program (`build/openbcm/led/nfx-led.asm`, loaded by `sdk-detach.sh`) keeps running after `bcm.user`
+    Our program (`build/buildroot-ext/package/openbcm/nfx-led.asm`, loaded by `sdk-detach.sh`) keeps running after `bcm.user`
     exits. Program RAM: BAR2 + `0x20800` + 4i; control: BAR2 + `0x20000` (`0x89` = running).
   - **Copper (ge-0/0/0..9)**: driven by the PHYs. The BCM542xx PHYs are in RDB addressing mode after the SDK
     init, so legacy shadow reads through reg `0x1c` return 0; read RDB registers by writing the address to
@@ -251,7 +256,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
     driver drops them** (`is_link_local_ether_addr()` in `ixgbevf_xmit_frame_ring`). With passthrough that
     driver runs in the guest kernel (VyOS), which we do not build.
     **The X552 itself sends them (T27):** with that check made optional (`ixgbevf.allow_link_local=1`,
-    `build/kernel/patches/0003-ixgbevf-allow-link-local.patch`) a VF sends STP, STP with a C-tag, LACP, LLDP
+    `build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch`) a VF sends STP, STP with a C-tag, LACP, LLDP
     and EAPOL byte-identical through the loop in both directions (VF with port VLAN, `spoofchk off`; no
     ethertype anti-spoof bits set in PFVFSPOOF). So a guest whose ixgbevf carries that patch is fully
     transparent for L2 control protocols; the underlay needs nothing else.
@@ -284,7 +289,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   Consequences: Linux 8021q VLAN devices only speak 0x8100/0x88a8, so the PF's own `<uplink>.<S-tag>`
   interfaces (bridge path) stop working while 0x9100 is set on that PF; ixgbe programs both registers
   itself, so the setting must come from a small ixgbe patch, not a register poke.
-- **In the image since T35**: `ixgbe.underlay_tpid=0x9100` (kernel patch `build/kernel/patches/0001`, applied
+- **In the image since T35**: `ixgbe.underlay_tpid=0x9100` (kernel patch `build/buildroot-ext/board/nfx250/patches/linux/0001`, applied
   in `ixgbe_configure_tx`, so it survives PF resets) and `dtag tpid xe2,xe3 0x9100` in the generated `vlans.soc` (`portmap.sh`). The PF's
   own `<uplink>.<S-tag>` 8021q interfaces keep working: with hardware VLAN offload the NIC inserts and strips
   the 0x9100 tag for them too.

@@ -3,7 +3,7 @@
 # (Kernel, initramfs and bcm.user otherwise embed them in version strings and __FILE__ paths.)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"
-O=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/build/linux/user/x86-smp_generic_64-2_6
+O=$NFX_BUILD/br/target/opt/bcm
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 zcat "$NFX_BUILD/initramfs.cpio.gz" > "$W/initramfs.cpio"
 # the root is compressed inside the initramfs (T11): check its unpacked files as well

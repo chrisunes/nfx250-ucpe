@@ -1,6 +1,6 @@
 #!/bin/sh
 # T30 / SPEC R9: does an X552 VF with an assigned VLAN (= the front port's S-tag) carry customer frames
-# through untouched? Runs on the underlay. Needs /opt/test/ip (static iproute2) and /opt/test/ethraw.
+# through untouched? Runs on the underlay. Needs the image's /opt/vf/ip and /opt/test/ethraw.
 #
 # Topology: a patch cable between ge-0/0/2 and ge-0/0/3 (nothing else is involved, no traffic leaves the box):
 #   VF A on eth1 (03:00.0), vlan 613 -> switch xe2 -> ge-0/0/2 -> cable -> ge-0/0/3 -> xe3 (S-tag 612)
@@ -13,7 +13,7 @@
 #   t30-vf-test.sh teardown   remove the VFs again (sriov_numvfs=0)
 # Everything lives in RAM; a reboot also undoes setup.
 set -u
-IP=${IP:-/opt/test/ip}; RAW=${RAW:-/opt/test/ethraw}; W=/run/t30
+IP=${IP:-/opt/vf/ip}; RAW=${RAW:-/opt/test/ethraw}; W=/run/t30
 PF_A=0000:03:00.0; PF_B=0000:03:00.1; VLAN_A=613; VLAN_B=612; MTU=9600
 MAC_A=02:4e:46:00:aa:01; MAC_B=02:4e:46:00:bb:01
 nic() { for n in /sys/class/net/*; do [ "$(basename "$(readlink -f $n/device 2>/dev/null)" 2>/dev/null)" = "$1" ] && basename $n; done; }

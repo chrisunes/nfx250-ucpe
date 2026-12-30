@@ -1,1 +1,2 @@
 source "$BR2_EXTERNAL_NFX250_PATH/package/seabios/Config.in"
+source "$BR2_EXTERNAL_NFX250_PATH/package/openbcm/Config.in"

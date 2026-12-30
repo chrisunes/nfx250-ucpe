@@ -1,7 +1,7 @@
-diff --git a/sdk-6.5.27/tools/version.pl b/sdk-6.5.27/tools/version.pl
+diff --git a/tools/version.pl b/tools/version.pl
 index b46178cf..3c4126ce 100644
---- a/sdk-6.5.27/tools/version.pl
-+++ b/sdk-6.5.27/tools/version.pl
+--- a/tools/version.pl
++++ b/tools/version.pl
 @@ -62,8 +62,10 @@ if (defined $LT_TREE) {
      $LT_RELEASE = "unknown_release";
  }

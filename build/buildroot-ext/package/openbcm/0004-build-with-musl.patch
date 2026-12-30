@@ -1,0 +1,29 @@
+diff --git a/make/Makefile.unix-user b/make/Makefile.unix-user
+index c2d6210f..ff762204 100644
+--- a/make/Makefile.unix-user
++++ b/make/Makefile.unix-user
+@@ -57,7 +57,8 @@ OPTFLAGS_DEFAULT = -O2
+ OSTYPE = LINUX
+ 
+ # Linux
+-LIBS =-lnsl -pthread -lm -lrt
++# nfx: no -lnsl, musl has no libnsl (what bcm.user uses of it is in libc)
++LIBS =-pthread -lm -lrt
+ ifeq (${LINK_UBSAN},1)
+ LIBS += -lubsan
+ endif
+diff --git a/src/sal/core/unix/thread.c b/src/sal/core/unix/thread.c
+index 1dfdef75..2b8424ac 100644
+--- a/src/sal/core/unix/thread.c
++++ b/src/sal/core/unix/thread.c
+@@ -25,6 +25,10 @@
+ #include <sys/types.h>
+ #include <sys/time.h>
+ #include <sys/param.h>
++/* nfx: musl has no HZ in <sys/param.h>; glibc's is the kernel USER_HZ, 100 */
++#ifndef HZ
++#define HZ 100
++#endif
+ #include <sys/prctl.h>
+ #include <sys/syscall.h>
+ #include <stdio.h>

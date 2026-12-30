@@ -1,0 +1,6 @@
+config BR2_PACKAGE_OPENBCM
+	bool "openbcm"
+	depends on BR2_LINUX_KERNEL
+	help
+	  OpenBCM SDK for the NFX250's BCM56063 switch (Greyhound, BCM53400_A0 driver): bcm.user and the
+	  linux-kernel-bde / linux-user-bde modules, plus the front-panel LED program.

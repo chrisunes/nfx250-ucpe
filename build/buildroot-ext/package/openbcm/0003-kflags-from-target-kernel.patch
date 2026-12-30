@@ -1,0 +1,13 @@
+diff --git a/make/Makefile.linux-x86-smp_generic_64-2_6 b/make/Makefile.linux-x86-smp_generic_64-2_6
+index 87a62f0e..bdcdcb99 100644
+--- a/make/Makefile.linux-x86-smp_generic_64-2_6
++++ b/make/Makefile.linux-x86-smp_generic_64-2_6
+@@ -45,3 +45,8 @@ OPENSRC_BUILD ?= x86_64
+ endif
+ 
+ include ${SDK}/make/Makefile.linux-x86-common-2_6
++
++# nfx250-ucpe: use the exact flags of the target kernel build (written by make-kflags.sh)
++ifdef NFX_KFLAGS
++KFLAGS := $(shell cat $(NFX_KFLAGS))
++endif

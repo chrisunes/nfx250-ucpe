@@ -13,6 +13,9 @@
 #   nfx.test=qemu             QEMU smoke test (first NIC is mgmt, 10.0.2.15/24)
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev
+# Fill any of fds 0-2 we were started without: else the next socket a daemon opens gets fd 0/1 and its own
+# daemon() dup2s /dev/null over it (dropbear 2026.91 then spun on accept(0) = ENOTSOCK, T110).
+for f in 0 1 2; do [ -e /proc/self/fd/$f ] || eval "exec $f<>/dev/null"; done
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts
 mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs -o mode=1777 tmpfs /tmp
 hostname nfx-ucpe; ip link set lo up

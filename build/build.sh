@@ -5,11 +5,7 @@
 # Output: $NFX_BUILD/BOOTX64.EFI (default $HOME/nfx-build)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-"$HERE/kernel/build-kernel.sh"
-"$HERE/openbcm/build-openbcm.sh"
-"$HERE/buildroot.sh"                 # userland: busybox, QEMU, SeaBIOS (T10)
-"$HERE/userland/build-flashrom.sh"
-[ -n "${NFX_DEV_SSH_PUBKEY:-}" ] && "$HERE/userland/build-dropbear.sh"
+"$HERE/buildroot.sh"                 # toolchain, kernel, OpenBCM, userland, QEMU (T10, T110)
 "$HERE/qemu/package-qemu.sh"
 "$HERE/image/build-initramfs.sh"
 "$HERE/image/build-efi.sh"

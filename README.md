@@ -42,7 +42,7 @@ Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B update
     two thirds of one of the 8 host threads. While any port is transparent, guest QinQ (an outer 0x88a8 tag)
     on the VF ports does not work: the switch takes that tag as the port's own;
   - or run a guest kernel whose `ixgbevf` carries
-    [build/kernel/patches/0003-ixgbevf-allow-link-local.patch](build/kernel/patches/0003-ixgbevf-allow-link-local.patch)
+    [build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch](build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch)
     and boot it with `ixgbevf.allow_link_local=1`. This means patching the router OS's kernel, on every
     update, unless the change is accepted upstream.
 

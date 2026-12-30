@@ -1,4 +1,4 @@
-# Greyhound-only profile (default; NFX_OPENBCM_PROFILE=greyhound), appended to Make.local.
+# Greyhound-only profile, appended to Make.local by openbcm.mk.
 # Verified on the box (T08, T09): same switch state as the full build.
 # bcm.user stripped: 174 MB (full profile) -> 39.9 MB, gzip 32 MB -> 9.7 MB.
 

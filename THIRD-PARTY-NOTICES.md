@@ -1,7 +1,7 @@
 # Third-party notices
 
 This repository's own files (scripts, configuration, documentation) are licensed under
-**GPL-2.0-only**, see [LICENSE](LICENSE). Files under `build/openbcm/patches/` modify OpenBCM and are
+**GPL-2.0-only**, see [LICENSE](LICENSE). Files under `build/buildroot-ext/package/openbcm/` modify OpenBCM and are
 additionally subject to the OpenBCM license below.
 
 The repository contains no third-party source or binaries. The build scripts fetch the components below
@@ -9,15 +9,17 @@ from their upstream sites at build time; a built image contains them, each under
 
 | Component | Version | Upstream | License | In the image as |
 |---|---|---|---|---|
-| Linux kernel | see `build/versions.env` | kernel.org | GPL-2.0 (with syscall note) | kernel |
+| Linux kernel | see `build/buildroot-ext/configs/nfx250_defconfig` | kernel.org | GPL-2.0 (with syscall note) | kernel |
 | OpenBCM SDK | `sdk-6.5.27` @ `6d2330ce` | github.com/Broadcom-Network-Switching-Software/OpenBCM | Broadcom OpenBCM license, [LICENSES/OpenBCM-LICENSE.txt](LICENSES/OpenBCM-LICENSE.txt); the kernel BDE modules are GPL-2.0 per their source headers; bundled components, [LICENSES/OpenBCM-EXTLICENSE.txt](LICENSES/OpenBCM-EXTLICENSE.txt) | `bcm.user`, `linux-kernel-bde.ko`, `linux-user-bde.ko` |
-| BusyBox | build host's `busybox-static` | busybox.net | GPL-2.0 | `/bin/busybox` |
-| QEMU | build host's `qemu-system-x86` | qemu.org | GPL-2.0 (some parts LGPL/BSD/MIT) | `/opt/qemu` |
-| SeaBIOS | build host's `seabios` | seabios.org | LGPL-3.0 | `/opt/qemu/share` |
-| glibc and other shared libraries packaged with QEMU | build host | various | LGPL-2.1 and others | `/opt/qemu/lib` |
-| flashrom | see `build/versions.env` | flashrom.org | GPL-2.0 | `/sbin/flashrom` |
-| pciutils (libpci, linked into flashrom) | see `build/versions.env` | kernel.org | GPL-2.0 | — |
-| Dropbear (dev builds only) | see `build/versions.env` | matt.ucc.asn.au/dropbear | MIT-style | `/bin/dropbearmulti` |
+| Buildroot (build system only) | see `build/versions.env` | buildroot.org | GPL-2.0 | — |
+| musl libc | from the Buildroot release | musl.libc.org | MIT | `/lib/libc.so` |
+| BusyBox | from the Buildroot release | busybox.net | GPL-2.0 | `/bin/busybox` |
+| iproute2 (`ip`, `tc`) | from the Buildroot release | kernel.org | GPL-2.0 | `/opt/vf/ip`, `/opt/vf/tc` |
+| QEMU and its libraries (glib, pixman, libffi, pcre2, zlib, libfdt, libseccomp) | from the Buildroot release | qemu.org and others | GPL-2.0 (some parts LGPL/BSD/MIT); libraries LGPL-2.1, MIT, BSD, zlib | `/opt/qemu` |
+| SeaBIOS | see `build/buildroot-ext/package/seabios/seabios.mk` | seabios.org | LGPL-3.0 | `/opt/qemu/share` |
+| flashrom | from the Buildroot release | flashrom.org | GPL-2.0 | `/sbin/flashrom` |
+| pciutils (libpci, used by flashrom) | from the Buildroot release | kernel.org | GPL-2.0 | `/lib/libpci.so.3` |
+| Dropbear (dev builds only) | from the Buildroot release | matt.ucc.asn.au/dropbear | MIT-style | `/bin/dropbearmulti` |
 
 Anyone distributing a built image must meet these licenses, including providing the corresponding source for the
 GPL components (the pinned versions in `build/versions.env` and the upstream URLs above identify it).
