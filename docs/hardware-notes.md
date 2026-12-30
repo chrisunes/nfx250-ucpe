@@ -87,6 +87,16 @@ Nothing here is copied from vendor firmware or software.
     `0x01d` = `0x34` + LED2 nibble + LED1 nibble, `0x01e` = `0x38` + LED4 + LED3; `0xE` = off, `0xF` = on.
   - Copper ports (BCM54282, checked on ge-0/0/0/2/3): the right LED is activity (blinks; steady under a
     line-rate burst), the left one link.
+  - **ge-0/0/8/9** (copper lanes of the BCM54296, MDIO `0x29`/`0x2a`) are wired the other way round from
+    10/11: LED2 = left, LED1 = right (T65: with LED2 set to ACTIVITY the left LED blinked). With the SDK
+    defaults nothing showed activity (left off, right steady at 1G). `sdk-detach.sh` sets RDB `0x01d` =
+    `0x3403` (LED1 = ACTIVITY, LED2 = LINKSPD[1]): left = link, right = activity, as on ge-0/0/0..7.
+  - **SFP+ xe-0/0/12/13**: the LED program (`nfx-led.asm`) already gives left = link, right = activity
+    (T65, traffic between the two over a DAC).
+  - Test traffic for LED checks: `tx <n> pbm=<port> len=512` in the idle SDK shell through a loop between two
+    ports. It fails ("Could not send pkt with dv_vcnt = 0") on a port that was down when the SDK handed over
+    (`sdk-detach.sh`): the SDK keeps that link state. Plug the loop in before boot. About 2 frames/s blink
+    visibly; about 150 frames/s look steady.
 - **1G SFP cages ge-0/0/10/11 (T64)**:
   - The BCM54296 lanes (MDIO `0x2b`/`0x2c`) are left in copper mode (RDB `0x021` mode bits 2:1 = 00,
     auto-medium off in `0x23e` = `0x79e0`) with the 1000BASE-X side powered down (1000X MII control `0x1940`;
