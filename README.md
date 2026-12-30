@@ -35,7 +35,8 @@ Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B update
   `01:80:c2:00:00:0x`: besides LACP that is STP, LLDP and 802.1X. Receiving them works. The NIC and the
   switch pass them (tested); the guest's own `ixgbevf` driver drops them on purpose. The bridge datapath
   passes STP, LLDP and 802.1X but never LACP or pause frames (a Linux bridge cannot forward them).
-  If you need LACP, it can be fixed in one of two ways (neither is done):
+  If you need LACP, it can be fixed in one of two ways (planned: the second, as a per-port "hybrid" mode,
+  SPEC R40, tasks T38 and T108):
   - run a guest kernel whose `ixgbevf` carries
     [build/kernel/patches/0003-ixgbevf-allow-link-local.patch](build/kernel/patches/0003-ixgbevf-allow-link-local.patch)
     and boot it with `ixgbevf.allow_link_local=1`. This means patching the router OS's kernel, on every

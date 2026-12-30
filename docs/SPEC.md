@@ -83,6 +83,21 @@ straight to the guest. The underlay is isolated from the (internet-facing) guest
 - **R9** **QinQ↔VF-VLAN behavior must be verified on this X552**: outer S-tag handled by the
   VF VLAN (HW strip/insert), inner C-tag visible to the guest. Add a test that confirms this
   before relying on it.
+- **R40** **Per-port datapath: VF or transparent ("hybrid").** The default is a VF on every port
+  (R5-R8). The admin can switch single ports to a **transparent** path, so that the guest can run
+  **LACP and LLDP** (and STP, 802.1X) on them with an unmodified router OS. A VF cannot do this: the
+  guest's `ixgbevf` drops every frame it sends to `01:80:c2:00:00:0x`. A transparent port is a virtio
+  NIC whose host side is joined to the port's S-VLAN interface without a Linux bridge (`tc mirred`
+  both ways), so every frame passes as is. Requirements:
+  - Set per port in the `Admin` menu and kept in the config area. Applied at the next guest start,
+    without rebuilding the image. "All VF" stays the default.
+  - The guest's NIC order stays the same in every mode: NIC *n* is front port *n* (0-13), and NIC 14
+    is mgmt.
+  - Transparent ports keep jumbo frames (R7), C-tags, link-state reflection (R10, via the host side's
+    carrier) and the port/optics data (R11c).
+  - The cost is host CPU per packet. Document the measured throughput and CPU next to the VF numbers.
+  - Uses only kernel features (`tc`, tap/vhost-net). No new resident daemon.
+  - The VMM (R37) must offer virtio-net for these ports. With "all VF" it adds no device.
 
 ### 3.3 Port-status agent (link + optics)
 - **R10** A small resident agent polls **per-front-port link status** from the switch (SDK/BDE
