@@ -1,8 +1,8 @@
 #!/bin/bash
-# Install test (T70): boot $NFX_BUILD/BOOTX64.EFI (a DEV build: menu entry d opens a shell) in QEMU from a USB stick
-# with an 8 GiB SATA disk attached, run install-disk.sh on that disk over the serial console, then boot again
-# with the SATA disk only (fresh UEFI variables, so the firmware must find EFI/BOOT/BOOTX64.EFI by itself) and
-# check that config and guest storage come from the disk.
+# Install test (T70, T82): boot $NFX_BUILD/BOOTX64.EFI (a DEV build: menu entry d opens a shell) in QEMU from a USB
+# stick with an 8 GiB SATA disk attached, run install-disk.sh on that disk over the serial console (A/B layout), then
+# with the SATA disk only: boot slot A through the UEFI entry the installer wrote, switch to slot B with BootNext and
+# check that config and guest storage are the same, then boot with fresh UEFI variables (NFXESP fallback path).
 # Needs: qemu-system-x86 ovmf python3.
 set -uo pipefail
 E=$NFX_BUILD/install-test; rm -rf "$E"; mkdir -p "$E/stick/EFI/BOOT" "$E/stick/nfx-config" "$E/stick/vyos"
@@ -12,10 +12,10 @@ echo kept > "$E/stick/nfx-config/marker"; echo '$6$test$not-a-real-hash' > "$E/s
 truncate -s 8G "$E/disk.img"
 if [ -w /dev/kvm ]; then ACC="-accel kvm -cpu host,+x2apic"; T=240; else ACC="-accel tcg -cpu max"; T=900; fi
 
-run() { # $1 = name, $2.. = extra qemu args; drives the console with the steps on stdin (wait-for|send lines)
-  n=$1; shift; cp /usr/share/OVMF/OVMF_VARS_4M.fd "$E/vars-$n.fd"
+run() { # $1 = name, $2 = UEFI variable store (made fresh if missing), $3.. = extra qemu args; console steps on stdin
+  n=$1; v=$2; shift 2; [ -f "$E/$v.fd" ] || cp /usr/share/OVMF/OVMF_VARS_4M.fd "$E/$v.fd"
   qemu-system-x86_64 -name nfx-$n $ACC -machine q35 -smp 2 -m 2048 \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$E/vars-$n.fd" \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$E/$v.fd" \
     -drive id=d,file="$E/disk.img",format=raw,if=none -device ide-hd,drive=d,bus=ide.0 "$@" \
     -nic none -display none -monitor none -chardev socket,id=s,path="$E/$n.sock",server=on,wait=on -serial chardev:s \
     > "$E/qemu-$n.out" 2>&1 &
@@ -37,11 +37,13 @@ def reader():   # keep draining the console, or QEMU stalls the guest's serial p
         if not d: break
         buf.extend(d); out.write(d); out.flush()
 threading.Thread(target=reader, daemon=True).start()
-end = time.time() + T
+end = time.time() + T; mark = 0
 for line in sys.stdin.read().splitlines():
     kind, _, arg = line.partition('|')
-    if kind == 'wait':
-        while arg.encode() not in buf:
+    if kind == 'wait':      # text that appears after the previous wait's match (a later boot's menu)
+        while True:
+            i = buf.find(arg.encode(), mark)
+            if i >= 0: mark = i + len(arg); break
             if time.time() > end: print('TIMEOUT waiting for', arg); sys.exit(1)
             time.sleep(0.5)
     elif kind == 'send':
@@ -50,32 +52,57 @@ time.sleep(1)
 PY
 
 I=/opt/install/install-disk.sh
-run install -drive id=u,file=fat:rw:"$E/stick",format=raw,if=none -device qemu-xhci -device usb-storage,drive=u,removable=on <<EOF
+run install vars -drive id=u,file=fat:rw:"$E/stick",format=raw,if=none -device qemu-xhci -device usb-storage,drive=u,removable=on <<EOF
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
 send|$I list; $I install sdb --confirm "ERASE sdb"; echo NEG1=\$?; echo no | $I install sda; echo NEG2=\$?
 wait|NEG2=
-send|$I install sda --confirm "ERASE sda"; echo INSTALL-RC=\$?
+send|$I install sda --confirm "ERASE sda" --version t82-test; echo INSTALL-RC=\$?
 wait|INSTALL-RC=
+send|/opt/install/efiboot.sh list | sed "s/^/EB /"; echo LIST-\$((2*21))
+wait|LIST-42
 send|poweroff -f
 EOF
 r1=$?
-run disk <<EOF
+X=/opt/install/efiboot.sh
+run disk vars <<EOF
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; echo CHECK-DONE
-wait|CHECK-DONE
+send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A')"; $X next \$($X find 'NFX B'); echo SW-\$((3*21))
+wait|SW-63
+send|reboot
+wait|1) Enter VM serial console
+send|d
+wait|'exit' returns to the menu
+send|cat /cfg/marker /vm/vyos/marker; $I slots; echo "CUR-B=\$($X list | sed -n 's/^BootCurrent: //p') B=\$($X find 'NFX B')"; echo CHECK-\$((4*21))
+wait|CHECK-84
 send|poweroff -f
 EOF
 r2=$?
+run fallback fresh <<EOF
+wait|1) Enter VM serial console
+send|d
+wait|'exit' returns to the menu
+send|cat /cfg/marker; grep -E ' /cfg ' /proc/mounts | cut -d' ' -f1; echo FB-\$((5*21))
+wait|FB-105
+send|poweroff -f
+EOF
+r3=$?
 grep -a -E 'install-disk|NEG[12]=|INSTALL-RC=|sd[ab] ' "$E/install.log" | grep -v '^.*# ' | cut -c1-150
-grep -a -E 'nfx-ucpe: (config|guest storage)|^kept|^guest|^/dev/sda|Kernel panic' "$E/disk.log" | cut -c1-150
+grep -a -E '^EB |UEFI:' "$E/install.log" | cut -c1-150
+grep -a -E 'nfx-ucpe: (config|guest storage)|^kept|^guest|^/dev/sda|Kernel panic|  slot |^CUR-' "$E/disk.log" | cut -c1-150
+grep -a -E '^kept|^/dev/sda' "$E/fallback.log" | sed 's/^/fallback: /'
+ab() { tr -d '\r' < "$E/disk.log" | grep -a -o "^CUR-$1=[0-9A-F]* $1=[0-9A-F]*" | head -1; }
+same() { set -- $(ab $1 | tr '=' ' '); [ -n "${2:-}" ] && [ "$2" = "${4:-}" ]; }
 sgdisk -v "$E/disk.img" | head -2
-[ $r1 = 0 ] && [ $r2 = 0 ] \
+[ $r1 = 0 ] && [ $r2 = 0 ] && [ $r3 = 0 ] \
   && grep -aq 'boot stick' "$E/install.log" && grep -aq 'NEG1=1' "$E/install.log" && grep -aq 'not confirmed, nothing written' "$E/install.log" \
   && grep -aq 'INSTALL-RC=0' "$E/install.log" \
-  && grep -aq 'config: /dev/sda2 (NFXCFG)' "$E/disk.log" && grep -aq 'guest storage: /dev/sda3 (NFXVM)' "$E/disk.log" \
-  && grep -aq '^kept' "$E/disk.log" && grep -aq '^guest' "$E/disk.log" && ! grep -aq 'Kernel panic' "$E/disk.log" \
+  && grep -aq 'config: /dev/sda4 (NFXCFG)' "$E/disk.log" && grep -aq 'guest storage: /dev/sda5 (NFXVM)' "$E/disk.log" \
+  && [ $(grep -ac '^kept' "$E/disk.log") -ge 2 ] && [ $(grep -ac '^guest' "$E/disk.log") -ge 2 ] && ! grep -aq 'Kernel panic' "$E/disk.log" \
+  && grep -aq '^EB Boot[0-9A-F]*  NFX A' "$E/install.log" && grep -aq '^EB Boot[0-9A-F]*  NFX B' "$E/install.log" \
+  && same A && same B && grep -aq 'slot A .*version t82-test .*running, good' "$E/disk.log" && grep -aq 'slot B .*version t82-test .*running' "$E/disk.log" \
+  && grep -aq '^kept' "$E/fallback.log" && grep -aq '^/dev/sda4' "$E/fallback.log" \
   && echo PASS || { echo FAIL; exit 1; }

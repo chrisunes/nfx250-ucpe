@@ -1,21 +1,26 @@
 # Installing on the internal SSD, and going back
 
 The underlay normally runs from a USB stick and never touches the internal SSD, which holds the vendor OS.
-`/opt/install/install-disk.sh` (T70) puts the underlay on the SSD instead, so the box boots without the stick.
+`/opt/install/install-disk.sh` (T70, T82) puts the underlay on the SSD instead, so the box boots without the stick.
 **Installing erases the whole SSD, vendor OS included.** Read [Before you install](#before-you-install) first.
 
 ## What the installer writes
 
-One GPT on the target disk, three partitions:
+One GPT on the target disk, five partitions: the A/B layout of [ab-layout.md](ab-layout.md).
 
 | # | Label | Size | Filesystem | Mounted at | Holds |
 |---|---|---|---|---|---|
-| 1 | `NFXESP` | 1 GiB | FAT32, EFI system partition | (not mounted) | `EFI/BOOT/BOOTX64.EFI`, the underlay (kernel + read-only root in one file); `EFI/BOOT/BOOTX64.PREV`, the image before the last update |
-| 2 | `NFXCFG` | 64 MiB | ext2 | `/cfg` | settings (admin password hash, VM settings, port map) |
-| 3 | `NFXVM` | rest | ext2 | `/vm` | guest disks and ISOs (`/vm/vyos/…`) |
+| 1 | `NFXESP` | 128 MiB | FAT32, EFI system partition | (not mounted) | `EFI/BOOT/BOOTX64.EFI`: a copy of the known-good slot, for firmware that boots the default path |
+| 2 | `NFXA` | 128 MiB | FAT32, EFI system partition | (not mounted) | slot A: `EFI/nfx/nfx.efi` (the underlay: kernel + read-only root in one file), `version`, `sha256` |
+| 3 | `NFXB` | 128 MiB | FAT32, EFI system partition | (not mounted) | slot B: the same; the installer puts the same image in both slots |
+| 4 | `NFXCFG` | 64 MiB | ext2 | `/cfg` | settings (admin password hash, VM settings, port map, `slot.state`) |
+| 5 | `NFXVM` | rest | ext2 | `/vm` | guest disks and ISOs (`/vm/vyos/…`) |
 
-- The firmware finds the image on its own at the default path `EFI/BOOT/BOOTX64.EFI`, so the installer writes
-  **no UEFI variable** and needs no `efibootmgr`.
+- The installer adds the UEFI boot entries "NFX A" and "NFX B" (`/opt/install/efiboot.sh`, T81) and puts them
+  first in `BootOrder` (A, B, then the entries that were there). If the firmware loses its variables, it
+  still boots `NFXESP`'s default path `EFI/BOOT/BOOTX64.EFI`.
+- `install-disk.sh slots` lists both slots with version, image sha256 and state (running, good, trying, boots
+  next); it mounts the slot partitions read-only for a moment and writes nothing.
 - The GPT is written by the shell script itself (busybox `xxd` + `crc32`), so the image carries no
   partitioning program. Checked with `sgdisk -v` and `sfdisk -d` on an image file the size of the SSD.
 - The underlay still runs from RAM with a read-only root (R23). Only `/cfg` and `/vm` are written.
@@ -53,25 +58,29 @@ On the serial console, Admin → recovery root shell (until the Admin menu gets 
 /opt/install/install-disk.sh install sda     # asks you to type "ERASE sda"
 ```
 
-Options: `--image <file>` installs another image than the stick's, `--no-guest` skips copying the guest.
+Options: `--image <file>` installs another image than the stick's, `--version <text>` names it in the slots
+(default: the first 12 digits of its sha256), `--no-guest` skips copying the guest.
 Then stop the guest (`/opt/vm/vm-down.sh`), remove the stick and reboot.
 
-Tested in QEMU (`build/test/qemu-install-test.sh`): install to an 8 GiB SATA disk from a USB stick, then boot
-with the disk only and fresh UEFI variables; config and guest come from the disk. On the real box only the
-read-only `list` and `plan` modes have been run so far.
+Tested in QEMU (`build/test/qemu-install-test.sh`): install to an 8 GiB SATA disk from a USB stick; then, with
+the disk only, the box boots slot A through its UEFI entry, switches to slot B with `BootNext`, and keeps the
+same config and guest storage; with fresh UEFI variables it boots `NFXESP`'s copy. On the real box only the
+read-only `list` and `plan` modes have been run so far; the UEFI variable writes were tested there with
+slots on the USB stick (T81).
 
 ## Updating an installed box
 
-Same as on the stick (see [dev-workflow.md](dev-workflow.md)), on the SSD's ESP: mount `NFXESP`
-(`mount -t vfat $(findfs LABEL=NFXESP) /mnt/usb`), copy `BOOTX64.EFI` to `BOOTX64.PREV`, write the new image,
-`sync`, check with `sha256sum`. If the new image does not boot, boot the stick and copy `BOOTX64.PREV` back.
-Automatic A/B slots with rollback are T80–T94.
+By hand until the upgrade step exists (upgrader T91, health check T92): write the new image into the slot that is **not**
+running (`install-disk.sh slots` shows which), as `EFI/nfx/nfx.efi` with its `version` and `sha256`, then
+try it once with `/opt/install/efiboot.sh next <its Boot####>` and reboot. If it does not come up, the next
+reset (or the watchdog) boots the old slot again. Once it works, make it first:
+`/opt/install/efiboot.sh order <new>,<old>,...` and copy it to `NFXESP`'s `EFI/BOOT/BOOTX64.EFI`.
 
 ## Going back (recovery, R31)
 
 | Situation | What to do |
 |---|---|
-| A new underlay image does not boot | Boot the USB stick (pick it in the firmware boot menu), mount `NFXESP`, copy `BOOTX64.PREV` over `BOOTX64.EFI`. |
+| A new underlay image does not boot | Reset the box: an image tried with `BootNext` is not booted again, the other slot is. If both slots are broken, boot the USB stick and write a good image into a slot. |
 | You want a fresh underlay install | Boot the stick and run the installer again (it erases `/cfg` and `/vm` too; copy them off first). |
 | You want the vendor OS back | Boot the stick, restore your backup: `gunzip -c /mnt/backup/ssd.img.gz | dd of=/dev/sda bs=1M; sync`. Without a backup, reinstall the vendor OS from its own install media. |
 | You want Secure Boot back as shipped | Firmware setup → Administer Secure Boot → "Restore Secure Boot to Factory Settings" (see [secure-boot-unlock.md](secure-boot-unlock.md)). The vendor OS then boots again; the underlay no longer does. |
