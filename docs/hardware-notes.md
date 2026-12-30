@@ -117,6 +117,15 @@ Nothing here is copied from vendor firmware or software.
     Other differences between our image and the vendor OS, written as a test and found not to matter:
     `0x8c` (`0x000b0b15` here, `0x000a0a15` there; writing the vendor value changed nothing; put back) and
     `0x98` (status, ignores writes).
+  - **SFP+ cages (T67): FPGA `0x88` bit 3 = TX_DISABLE of xe-0/0/12, bit 7 = xe-0/0/13** (1 = disabled, set
+    after power-on). Bits 0..2 / 4..6 are the cage status (empty `110`, 1000BASE-SX module in `001`), and `0x98`
+    bit 8 follows module presence in xe-0/0/12. Clearing bit 3 made the module report TX_DISABLE = 0 (A2h byte
+    110 bit 7) and transmit (-5.8 dBm), and it stays clear across a hot-plug. DACs ignore TX_DISABLE, so the
+    SFP+ ports linked with a DAC before this was found. The same register carries the ALM LED (bit 18): change
+    only bits 3 and 7.
+  - **SFP+ ports at 1G**: the TSCE4 SerDes takes `if=gmii speed=1000` (1000BASE-X) and `if=sgmii` (XLMAC
+    `SPEED_MODE` 2). After the SDK exits, the CMIC hardware link scan reads a single 0 every few seconds on
+    such a port while the link is up (the SDK software link scan sees it steady); `linkwatch.sh` debounces it.
   - **The PHY lanes must be locked in fiber mode** (these are optical-only cages; ge-0/0/8/9 are separate
     copper ports): RDB `0x021` = `0x7e0b` (mode bits 2:1 = 01, fiber; bit 0 = 1 so MII registers 0.. are the
     1000BASE-X ones, which makes the CMIC link scan see the fiber link), then 1000X MII control `0x1340`

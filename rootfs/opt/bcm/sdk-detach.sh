@@ -37,11 +37,14 @@ for a in 0x2b 0x2c; do
 phy raw $a 0x1f 0x7e0b
 phy raw $a 0x0 0x1340" || log "fiber mode not set on PHY $a"
 done
-# The board FPGA on LPC (0xfc800000) holds TX_DISABLE of both SFP cages after power-on: register 0x84
-# bit 27 = ge-0/0/10, bit 31 = ge-0/0/11. Release both once; the FPGA keeps them released across hot-plug.
+# The board FPGA on LPC (0xfc800000) holds TX_DISABLE of all four optical cages after power-on: register 0x84
+# bit 27 = ge-0/0/10, bit 31 = ge-0/0/11; register 0x88 bit 3 = xe-0/0/12, bit 7 = xe-0/0/13 (T67; 0x88 also
+# drives the front LEDs, only these two bits are touched). Release all once; the FPGA keeps them released
+# across hot-plug. (DACs ignore TX_DISABLE, which is why the SFP+ ports linked with a DAC before.)
 F=0xfc800084
 if [ "$(devmem 0xfc800000 32)" != "0xFFFFFFFF" ]; then
   devmem $F 32 $(( $(devmem $F 32) & ~0x88000000 ))
+  devmem 0xfc800088 32 $(( $(devmem 0xfc800088 32) & ~0x88 ))
 else
   log "board FPGA not found, SFP TX_DISABLE left as is"
 fi
