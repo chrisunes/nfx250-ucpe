@@ -98,6 +98,17 @@ straight to the guest. The underlay is isolated from the (internet-facing) guest
   - The cost is host CPU per packet. Document the measured throughput and CPU next to the VF numbers.
   - Uses only kernel features (`tc`, tap/vhost-net). No new resident daemon.
   - The VMM (R37) must offer virtio-net for these ports. With "all VF" it adds no device.
+  - What the guest's `ethtool` shows on a transparent port, with no change to the guest:
+    - **Link state.** The port agent (R10) sets the virtio link down and up (QEMU: QMP `set_link`).
+      The guest sees carrier loss, and `ethtool` shows `Link detected`.
+    - **Nominal speed and duplex.** These come from virtio-net's speed/duplex feature (QEMU
+      `speed=`/`duplex=`, read by Linux since 4.15). They are set from the port's current speed when
+      the guest starts. A change while it runs (an SFP+ port moved to 1G) shows only after a guest
+      restart.
+    - **No optics (`ethtool -m`) and no switch-port counters (`ethtool -S`).** virtio has no
+      module-EEPROM operation. A VF has none either (`ixgbevf`). On both kinds of port, optics and
+      port counters come from `nfx-ports` in the guest (R11c).
+    - The chosen VMM must support virtio-net speed/duplex and link control (check with T100).
 
 ### 3.3 Port-status agent (link + optics)
 - **R10** A small resident agent polls **per-front-port link status** from the switch (SDK/BDE
