@@ -1,5 +1,7 @@
 # Buildroot plan (T10)
 
+**Status (2026-12-30, T10 done):** `build/buildroot.sh` builds Buildroot 2026.02.3 (LTS, signature-checked) with the external tree in `build/buildroot-ext/`: musl toolchain, static BusyBox (our config), QEMU 10.2.0 (KVM only, seccomp) and SeaBIOS from source. `build/qemu/package-qemu.sh` takes QEMU from it and assembles QEMU's option ROMs from source; there is no iPXE ROM. The host-busybox and packaged-QEMU stopgaps are gone. The kernel, OpenBCM, `ip`, flashrom and dropbear are still built by `build/*/` (T110). The VMM is still QEMU (T100). Clean build on 16 cores: 11.5 min (5.4 min with a warm ccache).
+
 Goal: replace the host-tool stopgaps (Ubuntu's busybox, packaged distro QEMU with 40+ shared libraries) with
 one reproducible Buildroot build that produces `BOOTX64.EFI` within the size budget in `docs/image-size.md`.
 

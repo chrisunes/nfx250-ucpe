@@ -1,0 +1,8 @@
+config BR2_PACKAGE_SEABIOS
+	bool "seabios"
+	depends on BR2_x86_64 || BR2_i386
+	help
+	  SeaBIOS built from source as QEMU's PC BIOS (bios-256k.bin), so
+	  the guest firmware is not a prebuilt blob (T10).
+
+	  https://www.seabios.org/

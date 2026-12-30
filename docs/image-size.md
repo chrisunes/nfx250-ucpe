@@ -27,7 +27,7 @@ Any task that changes the image size updates the tables below.
 | Item | Now | Target | How (task) |
 |---|---:|---:|---|
 | `bcm.user` | 39.9 MB raw, 9.7 MB gzip (Greyhound profile, default since T09) | < 40 MB raw | done (T08, T09); `-ffunction-sections`/`--gc-sections` not tried yet |
-| VMM incl. libraries | 62 MB raw | < 6 MB | one static minimal VMM (T100), built by Buildroot (T10) |
+| VMM incl. libraries | 32.5 MB raw (Buildroot QEMU 10.2.0, musl, KVM only, T10; was 62 MB) | < 6 MB | one static minimal VMM (T100), built by Buildroot (T10) |
 | kernel | ≈ 12 MB | < 6 MB | drop unused drivers/filesystems/protocols (T61); IPv6 already gone (T28) |
 | flashrom | 2 MB | 0 in release | dev/unlock image only |
 | compression | root xz (squashfs, T11), kernel gzip | xz or zstd | kernel compression (T10) |
@@ -40,5 +40,6 @@ Any task that changes the image size updates the tables below.
 | T05 | 64 792 064 | ≈ 52 600 000 | baseline (full OpenBCM) |
 | T09 | 42 743 296 | 30 159 866 | Greyhound-only `bcm.user` (174 → 39.9 MB raw) is the default |
 | T11 | dev 40 764 928 (was 44 373 504) | 27 534 151 (squashfs xz 26 329 088 inside) | read-only squashfs root (xz) instead of a gzip cpio; RAM holds the compressed root only |
+| T10 | dev 25 474 560 (was 36 681 216) | 16 718 632 (squashfs xz 15 970 304 inside) | Buildroot userland: QEMU 10.2.0 against musl, KVM only, 11 small libraries (32.5 MB raw, was 62 MB with 40+ glibc libraries), SeaBIOS and option ROMs from source, no iPXE ROM; busybox 1.15 MB (was 2.5 MB, glibc) |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

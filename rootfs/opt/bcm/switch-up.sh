@@ -19,7 +19,8 @@ W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.i
 . /opt/bcm/portmap.sh; pm_vlans_soc > $W/vlans.soc; pm_lines > /run/ports.map; log "port map: $PM_FILE"
 # SFP+ cages (T105): the TSC SerDes runs 10G SFI by default; a 1G module in a cage at boot gets 1000BASE-X
 # (or SGMII for a 1000BASE-T module) instead. Chosen once here: a module of the other kind needs a reboot.
-: > $W/xespeed.soc; : > /run/xe-speed
+# the SDK refuses an empty script ("empty script", rc.soc stops): start with a no-op echo
+echo "echo nfx: SFP+ cage speed from the module EEPROM" > $W/xespeed.soc; : > /run/xe-speed
 for x in "xe-0/0/12 xe0" "xe-0/0/13 xe1"; do set -- $x; s=$(/opt/menu/optics.sh speed $1)
   case $s in 1G) echo "port $2 if=gmii speed=1000 an=on" >> $W/xespeed.soc;;
              1GT) echo "port $2 if=sgmii speed=1000 an=on" >> $W/xespeed.soc;; esac

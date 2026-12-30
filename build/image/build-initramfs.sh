@@ -1,12 +1,12 @@
 #!/bin/bash
 # Assemble the underlay initramfs from rootfs/ plus the built components.
 #   NFX_DEV_SSH_PUBKEY=<file>  DEV BUILDS ONLY: add static dropbear and this public key (key-only root SSH)
-# busybox: built from verified source by build/userland/build-busybox.sh (T107), static.
+# busybox: static, from the Buildroot build (build/buildroot.sh, T10; config build/buildroot-ext/board/nfx250/busybox.config).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"; REPO=$(cd "$HERE/../.." && pwd)
 R=$NFX_BUILD/rootfs; O=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/build/linux/user/x86-smp_generic_64-2_6
 rm -rf "$R"; mkdir -p "$R"/{bin,sbin,usr/bin,usr/sbin,etc,proc,sys,dev,run,tmp,root,mnt/usb,opt,cfg,vm}
-cp "$NFX_BUILD/busybox-$BUSYBOX_VERSION/busybox" "$R/bin/busybox"; file "$R/bin/busybox" | grep -q static || { echo "busybox must be static"; exit 1; }
+cp "$NFX_BUILD/br/target/bin/busybox" "$R/bin/busybox"; file "$R/bin/busybox" | grep -q static || { echo "busybox must be static"; exit 1; }
 # the root is read-only (R23): make the applet links now, not at boot
 for a in $("$R/bin/busybox" --list-full); do [ -e "$R/$a" ] || ln -s /bin/busybox "$R/$a"; done
 cp "$REPO/rootfs/init" "$R/init"; chmod 755 "$R/init"
@@ -23,7 +23,7 @@ L=$NFX_BUILD/OpenBCM/$OPENBCM_SDK/tools/led/tools; make -s -C "$L" ledasm >/dev/
 rm -rf "$NFX_BUILD/led"; mkdir -p "$NFX_BUILD/led"; cp "$REPO/build/openbcm/led/nfx-led.asm" "$NFX_BUILD/led/"
 (cd "$NFX_BUILD/led"; "$L/ledasm" nfx-led | grep -q ' 0 errors') || { echo "nfx-led.asm does not assemble"; exit 1; }
 cp "$NFX_BUILD/led/nfx-led.hex" "$R/opt/bcm/"
-# VM: QEMU (stopgap package) + vm scripts
+# VM: QEMU from the Buildroot build (build/qemu/package-qemu.sh) + vm scripts
 if [ -d "$NFX_BUILD/qemu-pkg" ]; then cp -r "$NFX_BUILD/qemu-pkg" "$R/opt/qemu"; fi
 cp -r "$REPO/rootfs/opt/vm" "$R/opt/"
 # VF datapath (T31): vf-up.sh + static iproute2 `ip` (busybox ip cannot set VF MAC/VLAN/trust)

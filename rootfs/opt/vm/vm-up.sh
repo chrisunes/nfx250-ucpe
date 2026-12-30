@@ -8,7 +8,7 @@
 #   layout). QEMU monitor on the FIFOs /run/vyos-mon.in/.out (no socket). Stop cleanly: /opt/vm/vm-down.sh
 log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; echo "nfx-vm: $*"; }
 Q=${Q:-/opt/qemu}
-LD="$Q/lib/ld-linux-x86-64.so.2 --library-path $Q/lib"
+LD="$Q/lib/ld-musl-x86_64.so.1 --library-path $Q/lib"
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VyOS VM already running"; exit 0; }
 
 if grep -q ' /vm ' /proc/mounts; then
@@ -70,7 +70,7 @@ while read label sdk bcm bit v pf vf; do   # the port map (T21), in guest NIC or
   echo 0xfff8 > /sys/class/net/$br/bridge/group_fwd_mask
   ip link set $br mtu $UMTU
   ip link set $up.$v up; ip link set $tap up; ip link set $br up
-  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((3+i)))"
+  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((3+i)))"
   i=$((i+1))
 done < /run/ports.map
 fi
@@ -79,7 +79,7 @@ fi
 if [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
 else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
-NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
+NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
 
 # the installer ISO is attached only while the guest is not installed on its disk (same 64 MB rule as auto);
 # NFX_VM_CD=1 vm-up.sh attaches it anyway, e.g. to reinstall or upgrade from the ISO
