@@ -1,7 +1,8 @@
 # A/B disk layout (design, T80)
 
-Status: **design for owner review.** Nothing here is implemented yet; T81 proves the boot selection, T82
-changes the installer. Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and
+Status: **design accepted by the owner (T80).** The boot selection is proven (T81): `rootfs/opt/install/efiboot.sh`
+writes the variables, `build/test/qemu-efiboot-test.sh` checks it under OVMF, and the same sequence passed on the
+lab unit's Insyde firmware. T82 changes the installer. Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and
 rollback), R35 (owner-signed images), R23 (read-only running root).
 
 ## What a slot is
@@ -46,11 +47,11 @@ The firmware already has everything needed:
   kept across resets**, so a failed upgrade cannot leave the box without a bootable slot (R34).
 - **Confirming** rewrites `BootOrder` with the new slot first and copies its image to `NFXESP`.
 
-What T81 has to prove on the Insyde firmware before anything relies on it: `BootNext` is honoured and
-cleared; `BootOrder` written from Linux survives; a watchdog reset during the trial boot lands in the
-known-good slot; Secure Boot (when the owner enables it, T72) accepts the owner-signed slot images.
-Fallback if `BootNext` is not reliable: systemd-boot with boot-counting file names
-(`nfx+3-0.efi`), signed by the owner, on `NFXESP` (the T81 row names both options).
+Proven on the Insyde firmware (T81): `BootNext` is honoured for one boot and deleted; `BootOrder` written from Linux
+is kept; entries added from Linux survive the firmware's own boot-device enumeration; a TCO watchdog reset during
+the trial boot (feeder killed, reset about 60 s later) lands in the `BootOrder` slot. Still open: Secure Boot
+acceptance of owner-signed slot images (T72, T90–T92). The fallback (systemd-boot with boot-counting file names)
+is not needed.
 
 Writing UEFI variables is new for this project (today efivarfs is only read). It is limited to `BootOrder`,
 `BootNext` and the project's own `Boot####` entries, done by one small script, and only in the upgrade and
