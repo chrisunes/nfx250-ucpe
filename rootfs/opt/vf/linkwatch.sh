@@ -4,19 +4,27 @@
 # current in hardware (CMIC_MIIM_LINK_STATUS_0, BAR2 + 0x11018, set up by sdk-detach.sh; no SDK needed, T54)
 # once a second. ixgbe offers VF link state "disable" and "auto" (= follow the uplink, which is up).
 # Each change resets the VF in the guest (ixgbevf re-inits, ~1 s), as a link flap does on real hardware.
+# An SFP+ port running 1G (T67): the CMIC scanner reads a single 0 now and then while the link is up (the SDK
+# own software link scan sees it steady), so such a port counts as down only after 3 down reads in a row.
 IP=/opt/vf/ip
 log() { echo "nfx-link: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); R=$(printf 0x%x $((B + 0x11018)))
 # bit in the link bitmap per front port: the port map's linkbit column (T21)
 bit() { awk -v l=$1 '$1 == l {print $4}' /run/ports.map; }
-PORTS=""; while read i name stag dev vf pci mac; do PORTS="$PORTS $name:$(bit $name):$dev:$vf"; done < /run/nfx-ports
+# reads needed to call a port down: 3 for an SFP+ port set to 1G at boot (/run/xe-speed), else 1
+need() { awk -v l=$1 '$1 == l && $2 != "10G" {print 3; f = 1} END {if (!f) print 1}' /run/xe-speed 2>/dev/null || echo 1; }
+PORTS=""; while read i name stag dev vf pci mac; do PORTS="$PORTS $name:$(bit $name):$(need $name):$dev:$vf"; done < /run/nfx-ports
 mkdir -p /run/linkwatch
 while :; do
   v=$(devmem $R 32)
   for p in $PORTS; do
-    name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; dev=${r%:*}; vf=${r#*:}
+    name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; n=${r%%:*}; r=${r#*:}; dev=${r%:*}; vf=${r#*:}
     s=down; [ $(( (v >> b) & 1 )) = 1 ] && s=up
     f=/run/linkwatch/vf-$dev-$vf; old=$(cat $f 2>/dev/null)
+    if [ $s = down ] && [ $n -gt 1 ] && [ "$old" = up ]; then
+      d=$(( $(cat $f.d 2>/dev/null || echo 0) + 1 )); echo $d > $f.d; [ $d -lt $n ] && continue
+    fi
+    rm -f $f.d
     [ "$s" = "$old" ] && continue
     if [ -z "$old" ] && [ $s = up ]; then echo up > $f; continue; fi   # VFs start in "auto"
     if [ $s = up ]; then $IP link set $dev vf $vf state auto; else $IP link set $dev vf $vf state disable; fi
