@@ -6,6 +6,8 @@
 # Each change resets the VF in the guest (ixgbevf re-inits, ~1 s), as a link flap does on real hardware.
 # An SFP+ port running 1G (T67): the CMIC scanner reads a single 0 now and then while the link is up (the SDK
 # own software link scan sees it steady), so such a port counts as down only after 3 down reads in a row.
+# Transparent ports (T108) have no VF in the guest: their virtio NIC's link is set through the QEMU monitor
+# (set_link pN on|off, mon.sh); vm-up.sh applies the state recorded here when the guest starts.
 IP=/opt/vf/ip
 log() { echo "nfx-link: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); R=$(printf 0x%x $((B + 0x11018)))
@@ -13,7 +15,7 @@ B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); R=$(p
 bit() { awk -v l=$1 '$1 == l {print $4}' /run/ports.map; }
 # reads needed to call a port down: 3 for an SFP+ port running 1G now (/run/xe-speed), else 1
 need() { case $1 in xe-*) awk -v l=$1 '$1 == l && $2 != "10G" {print 3; f = 1} END {if (!f) print 1}' /run/xe-speed 2>/dev/null || echo 1;; *) echo 1;; esac; }
-PORTS=""; while read i name stag dev vf pci mac; do PORTS="$PORTS $name:$(bit $name):$dev:$vf"; done < /run/nfx-ports
+PORTS=""; while read i name stag dev vf pci mac mode; do PORTS="$PORTS $name:$(bit $name):$dev:$vf:$i:$mode"; done < /run/nfx-ports
 mkdir -p /run/linkwatch
 # SFP+ module changes (T106): the board FPGA register 0x88 holds the cage status, bits 0-2 = xe-0/0/12,
 # bits 4-6 = xe-0/0/13. When they change and then hold for 2 s, xe-speed.sh checks both ports, in this loop
@@ -30,7 +32,7 @@ while :; do
   fi
   v=$(devmem $R 32)
   for p in $PORTS; do
-    name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; dev=${r%:*}; vf=${r#*:}
+    name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; dev=${r%%:*}; r=${r#*:}; vf=${r%%:*}; r=${r#*:}; i=${r%%:*}; mode=${r#*:}
     s=down; [ $(( (v >> b) & 1 )) = 1 ] && s=up; n=1; [ $s = down ] && n=$(need $name)
     f=/run/linkwatch/vf-$dev-$vf; old=$(cat $f 2>/dev/null)
     if [ $s = down ] && [ $n -gt 1 ] && [ "$old" = up ]; then
@@ -38,7 +40,12 @@ while :; do
     fi
     rm -f $f.d
     [ "$s" = "$old" ] && continue
-    if [ -z "$old" ] && [ $s = up ]; then echo up > $f; continue; fi   # VFs start in "auto"
+    if [ -z "$old" ] && [ $s = up ]; then echo up > $f; continue; fi   # VFs and virtio NICs start up
+    if [ "$mode" = transparent ]; then
+      echo $s > $f; [ $s = up ] && l=on || l=off
+      /opt/vm/mon.sh "set_link p$i $l" > /dev/null && log "$name $s -> guest NIC p$i link $l" || log "$name $s (no guest running)"
+      continue
+    fi
     if [ $s = up ]; then $IP link set $dev vf $vf state auto; else $IP link set $dev vf $vf state disable; fi
     echo $s > $f; log "$name $s -> $dev vf $vf"
   done

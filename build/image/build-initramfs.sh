@@ -29,7 +29,8 @@ cp -r "$REPO/rootfs/opt/vm" "$R/opt/"
 # VF datapath (T31): vf-up.sh + static iproute2 `ip` (busybox ip cannot set VF MAC/VLAN/trust)
 cp -r "$REPO/rootfs/opt/vf" "$R/opt/"
 "$HERE/../userland/build-iproute2.sh" >/dev/null
-cp "$NFX_BUILD/iproute2-$IPROUTE2_VERSION/ip/ip" "$R/opt/vf/ip"; strip "$R/opt/vf/ip"; chmod 755 "$R"/opt/vf/*
+cp "$NFX_BUILD/iproute2-$IPROUTE2_VERSION/ip/ip" "$NFX_BUILD/iproute2-$IPROUTE2_VERSION/tc/tc" "$R/opt/vf/"
+strip "$R/opt/vf/ip" "$R/opt/vf/tc"; chmod 755 "$R"/opt/vf/*
 # flashrom for the documented Secure Boot unlock (read-only by default)
 [ -x "$NFX_BUILD/flashrom-v$FLASHROM_VERSION/build/flashrom" ] && cp "$NFX_BUILD/flashrom-v$FLASHROM_VERSION/build/flashrom" "$R/sbin/"
 # serial console menu, the login shell on ttyS0 (T12)

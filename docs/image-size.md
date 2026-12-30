@@ -41,5 +41,6 @@ Any task that changes the image size updates the tables below.
 | T09 | 42 743 296 | 30 159 866 | Greyhound-only `bcm.user` (174 → 39.9 MB raw) is the default |
 | T11 | dev 40 764 928 (was 44 373 504) | 27 534 151 (squashfs xz 26 329 088 inside) | read-only squashfs root (xz) instead of a gzip cpio; RAM holds the compressed root only |
 | T10 | dev 25 474 560 (was 36 681 216) | 16 718 632 (squashfs xz 15 970 304 inside) | Buildroot userland: QEMU 10.2.0 against musl, KVM only, 11 small libraries (32.5 MB raw, was 62 MB with 40+ glibc libraries), SeaBIOS and option ROMs from source, no iPXE ROM; busybox 1.15 MB (was 2.5 MB, glibc) |
+| T38 | dev 26 187 264 (+712 704) | 17 368 322 (squashfs xz 16 617 472 inside) | static iproute2 `tc` (1.66 MB raw) for the transparent per-port path; kernel tc core with clsact, matchall, mirred and vlan actions only |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

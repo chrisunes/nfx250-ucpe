@@ -1,6 +1,7 @@
 #!/bin/sh
 # vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one NIC per front port: the port's SR-IOV VF
-#   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh) or else a virtio NIC on a host bridge.
+#   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh; a virtio NIC for ports set transparent, R40) or else a
+#   virtio NIC on a host bridge.
 #   Guest NIC numbers match the front ports: eth0..eth11 = ge-0/0/0..11, eth12/eth13 = xe-0/0/12/13 (guest
 #   PCI slots 0x3..0x10 in port order), eth14 = mgmt (slot 0x11, bridged with the I210 mgmt port)
 #   Disk and ISO live in vyos/ on the installed disk's guest partition (/vm, T70), else on the boot stick.
@@ -41,7 +42,15 @@ if [ -s /run/nfx-ports ]; then
 # VF datapath (nfx.datapath=vf, T32): each front port's VF goes to the guest whole, through vfio-pci, at the
 # same guest PCI slot as the virtio NIC of the bridge path, so VyOS numbers them the same (eth0 = ge-0/0/0).
 # The guest sees an Intel X550 VF (ixgbevf); the host keeps no netdev for it.
-while read i name stag dev vf pci mac; do
+# A transparent port (R40, T108) gets a virtio NIC at that slot instead, on the tap vpN that vf-up.sh wired
+# to the port with tc (T38). Its nominal speed/duplex is the port's (ethtool in the guest shows it); its link
+# follows the port (linkwatch.sh, set_link).
+while read i name stag dev vf pci mac mode; do
+  if [ "$mode" = transparent ]; then
+    sp=1000; case $name in xe-*) [ "$(awk -v l=$name '$1 == l {print $2}' /run/xe-speed 2>/dev/null)" = 1G ] || sp=10000;; esac
+    NET="$NET -netdev tap,id=p$i,ifname=vp$i,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=p$i,mac=$mac,speed=$sp,duplex=full,addr=$(printf 0x%x $((3+i)))"
+    continue
+  fi
   [ "$(basename "$(readlink /sys/bus/pci/devices/$pci/driver 2>/dev/null)")" = vfio-pci ] || {
     [ -e /sys/bus/pci/devices/$pci/driver ] && echo $pci > /sys/bus/pci/devices/$pci/driver/unbind
     echo vfio-pci > /sys/bus/pci/devices/$pci/driver_override; echo $pci > /sys/bus/pci/drivers_probe; }
@@ -120,6 +129,10 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   $NET $FEED -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
   || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
 echo $$ > $CG/cgroup.procs
+# transparent ports whose cable is out start with their link down (the NIC comes up "on")
+[ -s /run/nfx-ports ] && while read i name stag dev vf pci mac mode; do
+  [ "$mode" = transparent ] && [ "$(cat /run/linkwatch/vf-$dev-$vf 2>/dev/null)" = down ] && /opt/vm/mon.sh "set_link p$i off" > /dev/null
+done < /run/nfx-ports
 [ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 & }
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
 # echoing pty would feed the guest's own output back to it as input.

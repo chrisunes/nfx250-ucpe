@@ -31,18 +31,22 @@ Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B update
 
 ## Known limitations
 
-- **No LACP from the guest (both datapaths).** With the VF datapath the guest cannot *send* any frame to
-  `01:80:c2:00:00:0x`: besides LACP that is STP, LLDP and 802.1X. Receiving them works. The NIC and the
-  switch pass them (tested); the guest's own `ixgbevf` driver drops them on purpose. The bridge datapath
-  passes STP, LLDP and 802.1X but never LACP or pause frames (a Linux bridge cannot forward them).
-  If you need LACP, it can be fixed in one of two ways (planned: the second, as a per-port "hybrid" mode,
-  SPEC R40, tasks T38 and T108):
-  - run a guest kernel whose `ixgbevf` carries
+- **LACP, LLDP, STP and 802.1X from the guest need a "transparent" port.** On a VF port the guest cannot
+  *send* any frame to `01:80:c2:00:00:0x` (receiving works): the NIC and the switch pass them (tested), but
+  the guest's own `ixgbevf` driver drops them on purpose. Two ways out:
+  - set the port **transparent** (Admin -> p, from the next boot; SPEC R40). The guest then gets a virtio NIC
+    for that port, at the same place in the NIC order, whose frames the host moves with `tc` (no Linux bridge).
+    Every frame passes, from any guest: an LACP bond across two such ports negotiates, LLDP sees its
+    neighbours, C-tags, QinQ and jumbo frames pass (T38). `ethtool` in the guest shows the port's speed and
+    its link follows the cable. The cost is host CPU: at 1 Gbit/s through the host in both directions, about
+    two thirds of one of the 8 host threads. While any port is transparent, guest QinQ (an outer 0x88a8 tag)
+    on the VF ports does not work: the switch takes that tag as the port's own;
+  - or run a guest kernel whose `ixgbevf` carries
     [build/kernel/patches/0003-ixgbevf-allow-link-local.patch](build/kernel/patches/0003-ixgbevf-allow-link-local.patch)
     and boot it with `ixgbevf.allow_link_local=1`. This means patching the router OS's kernel, on every
-    update, unless the change is accepted upstream;
-  - or give the ports that need it a virtio NIC on a host path without a Linux bridge (`tc mirred` between
-    the port's VLAN interface and the guest's tap), which passes every frame but costs host CPU (T38).
+    update, unless the change is accepted upstream.
+
+  The bridge datapath (no VFs) passes STP, LLDP and 802.1X but never LACP (a Linux bridge cannot forward it).
 - **VF datapath: keep the MAC the underlay assigned.** The switch puts a VF's frames on the port's S-VLAN by
   source MAC; a guest that changes the NIC's MAC loses that port.
 - Ethernet pause frames are never forwarded (they end in the first MAC that sees them).

@@ -125,12 +125,27 @@ send|
 send|
 send|
 wait|b) Back
+send|p
+wait|Port number to switch
+send|2
+wait|ge-0/0/2: transparent
+wait|Port number to switch
+send|x
+wait|Not a port number
+wait|Port number to switch
+send|
+wait|b) Back
+send|p
+wait|Port number to switch
+send|
+wait|b) Back
 send|b
 wait|1) Enter VM serial console
 EOF
 r2=$?
 tr -d '\r' < "$E/a.log" | grep -a -E 'Refused|Saved|Wrong password|Admin password set|VM_|admin.pw' | grep -v printf | cut -c1-120
-tr -d '\r' < "$E/b.log" | grep -a 'Guest now' | cut -c1-120
+tr -d '\r' < "$E/b.log" | grep -a -E 'Guest now|ge-0/0/2 ' | cut -c1-120
 grep -aq "$PW" "$E/a.log" && { echo "FAIL: password echoed on the console"; exit 1; }
 [ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" && grep -aq 'VM_OPTICS_FEED=1' "$E/a.log" && ! grep -aq 'first-boot setup' "$E/b.log" \
-  && grep -aq 'Guest now: 2 vCPUs (1 thread(s) per core), 1024 MB RAM' "$E/b.log" && echo PASS || { echo FAIL; exit 1; }
+  && grep -aq 'Guest now: 2 vCPUs (1 thread(s) per core), 1024 MB RAM' "$E/b.log" \
+  && [ "$(tr -d '\r' < "$E/b.log" | grep -a -c '2) ge-0/0/2 *transparent')" -ge 2 ] && echo PASS || { echo FAIL; exit 1; }

@@ -71,6 +71,28 @@ upgrade_ui() {
   printf '  Write slot %s and reboot into it once? Type "yes": ' $t; read -r y; [ "$y" = yes ] || { echo "  Cancelled."; return; }
   /opt/install/upgrade.sh "$u" "$h" ${v:+--version "$v"}; }
 
+# Port datapath (R40, T108): per front port its own VF or transparent (virtio NIC through the host, passes
+# LACP/LLDP/STP from any guest). Kept in /cfg/ports.conf (portmode.sh), used from the next boot.
+ports_ui() {
+  grep -q ' /cfg ' /proc/mounts || { echo "  No config area (/cfg): the setting could not be kept."; return; }
+  . /opt/vf/portmode.sh; M=/run/ports.map; [ -s $M ] || M=/opt/bcm/ports.map
+  while :; do
+    echo; echo "  Datapath per front port. vf: the port's own NIC (SR-IOV VF), no host CPU per frame; LACP/LLDP/STP"
+    echo "  leave the guest only if its ixgbevf driver allows it. transparent: a virtio NIC fed by the host; passes"
+    echo "  them from any guest, costs host CPU. Guest NIC numbers stay the same. Changes apply at the next boot."; echo
+    i=0; for l in $(grep -v '^#' $M | awk 'NF {print $1}'); do printf '  %2d) %-10s %s\n' $i $l $(port_mode $l); i=$((i+1)); done
+    printf '\n  Port number to switch, a) all vf, empty returns: '; read -r n
+    case $n in
+      "") return ;;
+      a|A) rm -f "$PORTS_CONF"; sync; echo "  All ports: vf." ;;
+      *[!0-9]*) echo "  Not a port number: $n" ;;
+      *) l=$(grep -v '^#' $M | awk -v n=$n 'NF && i++ == n {print $1}')
+         [ -n "$l" ] || { echo "  No port $n."; continue; }
+         [ "$(port_mode $l)" = vf ] && m=transparent || m=vf
+         port_mode_set $l $m && echo "  $l: $m (from the next boot, Admin -> 6)" ;;
+    esac
+  done; }
+
 yes_no() { printf '%s [%s] ' "$1" "$2"; read -r a; a=${a:-$2}; case $a in y|Y|yes) return 0;; *) return 1;; esac; }
 
 # guest storage as vm-up.sh uses it (sets V, ISO, sz): disk installed (> 64 MB), installer ISO present
@@ -124,7 +146,7 @@ setup() {
 }
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -137,6 +159,7 @@ admin_menu() {
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
       9) /opt/menu/discover.sh ;;
       g|G) fetch_ui ;;
+      p|P) ports_ui ;;
       u|U) upgrade_ui ;;
       v|V) slots_ui ;;
       s|S) setup ;;

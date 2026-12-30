@@ -308,6 +308,24 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
     for VF promisc/allmulti) also lets the guest change it, which would break the mapping.
   - In this mode the PF's own `<uplink>.<S-tag>` interfaces cannot send (their tags go out as 0x8100 and
     the PF MAC has no S-VLAN), so it is VF-only on that PF, like the vendor stack.
+- **Transparent ports (T38): the host sends with an 802.1ad tag, the uplinks accept it.** Linux (8021q, tc
+  `vlan push`) can write only 0x8100 or 0x88a8 tags, and ixgbe has no 802.1ad TX offload, so the kernel puts a
+  0x88a8 tag into the frame itself. The switch has four outer TPID registers (`ING_OUTER_TPID_0..3` = 0x8100,
+  0x9100, 0x88a8, unused) and a per-port bitmap `PORT.OUTER_TPID_ENABLE` of the ones it parses (bit n =
+  register n). The uplinks run with `2` (0x9100 only). Tested 2026-12-30 with a guest 802.1ad sub-interface
+  (VLAN 613 = ge-0/0/2's S-tag) on the ge-0/0/8 VF: with `2` the frame left ge-0/0/8 (the 0x88a8 tag is payload,
+  the VF MAC picks the S-VLAN); with `modify PORT 28 2 OUTER_TPID_ENABLE=6` (0x9100 + 0x88a8) it left ge-0/0/2.
+  So the uplinks take an 0x88a8 S-tag from the host, at the cost that guest QinQ (outer 0x88a8) on VF ports is
+  switched by its own tag while this is on. On receive the PF's `<PF>.<S-tag>` 8021q device gets the port's
+  frames (the NIC strips the 0x9100 tag and reports the VID).
+- **Do not use the SDK's `port <p> enable=0/1` once the SDK has detached** (seen 2026-12-30 on ge-0/0/8):
+  disabling clears the port's bit in `EPC_LINK_BMAP` and puts its MAC in reset (`COMMAND_CONFIG`
+  `0x1c0005b` -> `0x1c02058`: SW_RESET set, TX_ENA/RX_ENA clear); enabling brings the PHY link back but neither
+  of those, so the port has link and passes nothing. A reboot restores it. A cable pulled and put back is not
+  affected (the bit and the MAC stay as they are).
+- The static iproute2 `ip` (and `tc`) must be built with `SHARED_LIBS=n`: link types, qdiscs, filters and
+  actions are otherwise looked up with `dlsym`, which a static binary does not have. `ip link add ... type vlan`
+  then fails with "Garbage instead of arguments".
 - **Never reset an X552 function through sysfs** (`/sys/bus/pci/devices/<PF>/reset`): the FLR clears TX
   enable and the VLAN filter (VFTA/VLVF) and ixgbe does not notice; a link down/up restores TX but not the
   filter. `echo 1 > sriov_numvfs; echo 0 > sriov_numvfs` forces a full reinit and restores both.
