@@ -57,6 +57,9 @@ wait|Repeat it
 send|$PW
 wait|Admin password set.
 wait|2/6 Guest OS
+wait|Download a VyOS image by URL now?
+send|n
+wait|Admin -> g later
 wait|Run port discovery now
 send|n
 wait|Change the VM hardware now

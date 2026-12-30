@@ -44,6 +44,13 @@ vmhw() {
   vm_save $c $t $m $o && echo "Saved. Used at the next VM start ((Re)start the VM below)."
 }
 
+# guest image by URL (T40): fetch.sh takes a mgmt address by DHCP for the download only
+fetch_ui() {
+  echo "  Guest image by URL: a VyOS installer ISO or a qcow2 disk image, checked by its sha256."
+  printf '  Image URL (http:// or https://), empty cancels: '; read -r u; [ -n "$u" ] || return 1
+  printf '  Its sha256 (64 hex digits, from the download page): '; read -r h
+  /opt/vm/fetch.sh "$u" "$h"; }
+
 yes_no() { printf '%s [%s] ' "$1" "$2"; read -r a; a=${a:-$2}; case $a in y|Y|yes) return 0;; *) return 1;; esac; }
 
 # guest storage as vm-up.sh uses it (sets V, ISO, sz): disk installed (> 64 MB), installer ISO present
@@ -70,9 +77,11 @@ setup() {
     running)   echo "  VyOS is running.";;
     installed) echo "  VyOS is installed on its disk.";;
     iso)       echo "  VyOS installer found: $(basename $ISO) (not installed yet).";;
-    none)      echo "  No guest found. Put a VyOS ISO in $V/ and run the setup again (Admin -> s).";;
+    none)      echo "  No guest found."
+               if yes_no "  Download a VyOS image by URL now?" y; then fetch_ui; guest_where
+               else echo "  Put a VyOS ISO in $V/ or use Admin -> g later."; fi;;
   esac
-  echo "  (Other guest OSes and image URLs are not supported yet.)"
+  echo "  (VyOS is the only guest OS supported so far.)"
   echo; echo "  3/6 Port map"
   if [ -s /cfg/ports.map ]; then echo "  Using the port map saved in /cfg/ports.map."; else echo "  Using the built-in port map (ge-0/0/0 .. xe-0/0/13 as labelled on the box)."; fi
   yes_no "  Run port discovery now (plug a cable into each port in turn)?" n && /opt/menu/discover.sh
@@ -95,7 +104,7 @@ setup() {
 }
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  s) First-boot setup again\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -107,6 +116,7 @@ admin_menu() {
       6) printf 'Reboot now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; reboot; } ;;
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
       9) /opt/menu/discover.sh ;;
+      g|G) fetch_ui ;;
       s|S) setup ;;
       8) echo "Recovery root shell; 'exit' returns to the menu."; ( trap - INT QUIT TSTP; cd /root; exec /bin/sh -l ) ;;
       b|B|"") return ;;

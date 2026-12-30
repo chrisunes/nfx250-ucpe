@@ -80,10 +80,20 @@ disk. It can be put off to the next boot and run again from Admin. After that th
 `1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin, `4` underlay log, `q` lock. Admin
 asks for the password and offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM, optics
 feed; kept in `/cfg`), install to the on-board disk, password change, reboot/power off, a recovery root shell,
-port discovery and the setup again. Dev builds
+port discovery, a guest image by URL (`g`) and the setup again. Dev builds
 also show `d`, a root shell without password. The underlay starts an installed guest at boot by itself.
 
-Put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick, then on the underlay
+Get the guest image one of two ways:
+
+- **By URL** (first-boot setup, or Admin → `g`): give the image URL (http or https) and its sha256 from the
+  download page. The underlay takes an address on the mgmt port by DHCP for the download only, checks the
+  sha256 (busybox does not check TLS certificates, so the sha256 is what you trust), stores the image in the
+  guest directory and drops the address again; in normal operation it has none there. An ISO becomes the
+  installer; a qcow2 disk image becomes `vyos.qcow2`. The URL and sha256 are kept in `/cfg/guest.conf`.
+  Same from a shell: `/opt/vm/fetch.sh <url> <sha256> [--start]`.
+- **By hand**: put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick.
+
+Then on the underlay
 (Admin → recovery root shell, menu `d` on a dev build, or SSH on a dev build):
 
 ```sh

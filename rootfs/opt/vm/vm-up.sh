@@ -127,3 +127,5 @@ i=0; PTS=""; while [ -z "$PTS" ] && [ $i -lt 50 ]; do   # QEMU may print it just
   PTS=$(sed -n 's|.*redirected to \(/dev/pts/[0-9]*\).*|\1|p' /run/vyos-start.log | head -1); i=$((i+1)); sleep 0.1; done
 [ -n "$PTS" ] && ln -sf $PTS /run/vyos-console && stty -F $PTS raw -echo || log "guest console pty not found"
 log "VyOS VM started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
+# the guest is up: a mgmt address the underlay took for a download (dhcp.sh, T40) goes away again
+/opt/vm/dhcp.sh off > /dev/null
