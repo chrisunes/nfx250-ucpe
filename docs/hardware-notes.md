@@ -79,6 +79,14 @@ Nothing here is copied from vendor firmware or software.
     (LED1 = LINKSPD[1], LED2 = LINKSPD[2], LED3 = activity, LED4 = interrupt); LED control (`0x019`) `0x08`.
     1G ports light; on the 100 M port one LED goes dark after a while (not resolved).
   - ge-0/0/10/11 had no link at all before T64 (below), so their LEDs were dark for that reason.
+  - **ge-0/0/10/11 front LEDs = BCM54296 LED1 (left) and LED2 (right)** of their lanes (MDIO `0x2b`/`0x2c`;
+    T109, found by forcing each LED pin off with the owner watching). LED3 of these lanes is wired to the
+    module's RX_LOS line (T64), not to a front LED. With the SDK defaults (LED1/LED2 = LINKSPD[1]/[2]) both
+    are steady at a 1G link and nothing shows activity; `sdk-detach.sh` sets LED2 to ACTIVITY (RDB `0x01d`
+    = `0x3430`), so the right LED blinks with traffic and the left one shows link. Selector value layout: RDB
+    `0x01d` = `0x34` + LED2 nibble + LED1 nibble, `0x01e` = `0x38` + LED4 + LED3; `0xE` = off, `0xF` = on.
+  - Copper ports (BCM54282, checked on ge-0/0/0/2/3): the right LED is activity (blinks; steady under a
+    line-rate burst), the left one link.
 - **1G SFP cages ge-0/0/10/11 (T64)**:
   - The BCM54296 lanes (MDIO `0x2b`/`0x2c`) are left in copper mode (RDB `0x021` mode bits 2:1 = 00,
     auto-medium off in `0x23e` = `0x79e0`) with the 1000BASE-X side powered down (1000X MII control `0x1940`;

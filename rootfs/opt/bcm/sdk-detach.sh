@@ -24,10 +24,15 @@ led 0 start" || log "LED program not loaded"; }
 # 1G SFP ports ge-0/0/10/11 (T64): optical only, so their BCM54296 lanes (MDIO 0x2b/0x2c) are locked in
 # fiber mode: RDB 0x021 = mode 01 (fiber to SGMII) with the MII registers mapped to the 1000BASE-X side, so
 # the CMIC link scan sees the fiber link; then the fiber side is powered up with autoneg restarted.
+# Front LEDs of these two ports are the PHY's LED1 (left) and LED2 (right) (T109; LED3 is wired to the
+# module's RX_LOS line): LED1 keeps link/speed, LED2 is set to activity (RDB 0x01d = 0x3430: LED2 = 0x3), like
+# the right LED on the copper ports.
 for a in 0x2b 0x2c; do
   sdk "phy raw $a 0x1e 0x021
 phy raw $a 0x1f 0x7e0b
-phy raw $a 0x0 0x1340" || log "fiber mode not set on PHY $a"
+phy raw $a 0x0 0x1340
+phy raw $a 0x1e 0x01d
+phy raw $a 0x1f 0x3430" || log "fiber mode not set on PHY $a"
 done
 # The board FPGA on LPC (0xfc800000) holds TX_DISABLE of all four optical cages after power-on: register 0x84
 # bit 27 = ge-0/0/10, bit 31 = ge-0/0/11; register 0x88 bit 3 = xe-0/0/12, bit 7 = xe-0/0/13 (T67; 0x88 also
