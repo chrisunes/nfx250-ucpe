@@ -11,15 +11,27 @@ log() { echo "nfx-link: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49:
 B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); R=$(printf 0x%x $((B + 0x11018)))
 # bit in the link bitmap per front port: the port map's linkbit column (T21)
 bit() { awk -v l=$1 '$1 == l {print $4}' /run/ports.map; }
-# reads needed to call a port down: 3 for an SFP+ port set to 1G at boot (/run/xe-speed), else 1
-need() { awk -v l=$1 '$1 == l && $2 != "10G" {print 3; f = 1} END {if (!f) print 1}' /run/xe-speed 2>/dev/null || echo 1; }
-PORTS=""; while read i name stag dev vf pci mac; do PORTS="$PORTS $name:$(bit $name):$(need $name):$dev:$vf"; done < /run/nfx-ports
+# reads needed to call a port down: 3 for an SFP+ port running 1G now (/run/xe-speed), else 1
+need() { case $1 in xe-*) awk -v l=$1 '$1 == l && $2 != "10G" {print 3; f = 1} END {if (!f) print 1}' /run/xe-speed 2>/dev/null || echo 1;; *) echo 1;; esac; }
+PORTS=""; while read i name stag dev vf pci mac; do PORTS="$PORTS $name:$(bit $name):$dev:$vf"; done < /run/nfx-ports
 mkdir -p /run/linkwatch
+# SFP+ module changes (T106): the board FPGA register 0x88 holds the cage status, bits 0-2 = xe-0/0/12,
+# bits 4-6 = xe-0/0/13. When they change and then hold for 2 s, xe-speed.sh checks both ports, in this loop
+# (no two runs at once), and sets each to the speed of the module now in it (nothing if already right).
+cage() { c=$(devmem 0xfc800088 32 2>/dev/null); [ "$c" = 0xFFFFFFFF ] && c=0; echo $(( c & 0x77 )); }
+C=$(cage); CN=$C; CT=0
 while :; do
+  k=$(cage)
+  if [ $k != $CN ]; then CN=$k; CT=0
+  elif [ $k != $C ]; then CT=$((CT+1))
+    if [ $CT -ge 2 ]; then
+      /opt/bcm/xe-speed.sh all; C=$k; CT=0
+    fi
+  fi
   v=$(devmem $R 32)
   for p in $PORTS; do
-    name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; n=${r%%:*}; r=${r#*:}; dev=${r%:*}; vf=${r#*:}
-    s=down; [ $(( (v >> b) & 1 )) = 1 ] && s=up
+    name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; dev=${r%:*}; vf=${r#*:}
+    s=down; [ $(( (v >> b) & 1 )) = 1 ] && s=up; n=1; [ $s = down ] && n=$(need $name)
     f=/run/linkwatch/vf-$dev-$vf; old=$(cat $f 2>/dev/null)
     if [ $s = down ] && [ $n -gt 1 ] && [ "$old" = up ]; then
       d=$(( $(cat $f.d 2>/dev/null || echo 0) + 1 )); echo $d > $f.d; [ $d -lt $n ] && continue

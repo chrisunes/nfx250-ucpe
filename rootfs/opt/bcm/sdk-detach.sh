@@ -1,7 +1,8 @@
 #!/bin/sh
-# sdk-detach.sh: hand the switch to the hardware and end bcm.user (SPEC R3, T20/T54). Run once, after the last
-# switch command (by vf-up.sh or switch-up.sh). Only the BDE modules stay; the chip forwards on its own.
-# With nobody reacting to link changes afterwards, the ports must be left ready for any link state:
+# sdk-detach.sh: hand the switch to the hardware (SPEC R3, T20/T54). Run once, after the last boot-time switch
+# command (by vf-up.sh or switch-up.sh). The chip then forwards and scans links on its own; bcm.user stays
+# idle (about 32 MB) only so that an SFP+ port can change speed when a module of the other class is plugged in
+# (xe-speed.sh, T106). With nobody reacting to link changes, the ports must be left ready for any link state:
 #  1. hardware linkscan for the front ports, so the SDK sets up the CMIC MIIM scanner (PHY address maps); the
 #     CMIC then keeps the link bitmap CMIC_MIIM_LINK_STATUS_0 (BAR2 + 0x11018) current by itself.
 #     Then the SFP+ LED program, the 1G SFP ports locked in fiber mode, and their SFP transmitters enabled.
@@ -10,19 +11,10 @@
 #     exits would otherwise stay disabled.)
 #  2b. the copper MACs follow the SerDes speed (10/100/1000) in hardware.
 #  3. the three scanner words that step 2 cleared are written back, every port goes into EPC_LINK_BMAP.
-#  4. bcm.user exits.
-# Boot with nfx.sdk=keep to keep the SDK shell (cmd.in / live.log) for debugging; step 1 still runs.
-W=/run/bcm
-log() { echo "nfx-switch: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
-n=0
-sdk() {   # one SDK command, wait until it is done
-  n=$((n+1)); m="NFX_DETACH_$n"; start=$(wc -l < $W/live.log)
-  printf '%s\necho %s\n' "$1" "$m" >> $W/cmd.in
-  i=0; while ! tail -n +$((start+1)) $W/live.log | grep -q "^$m\$"; do
-    i=$((i+1)); [ $i -gt 300 ] && { log "SDK did not answer: $1"; return 1; }; sleep 0.1; done
-}
-B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1)
-mm() { a=$(printf 0x%x $((B + 0x11000 + $1))); if [ -n "$2" ]; then devmem $a 32 $2; else devmem $a 32; fi; }
+#  4. the scanner words are kept in /run/bcm/scan.regs (xe-speed.sh puts them back after a port change).
+#     bcm.user stays; with nfx.sdk=exit it exits as before T106 (no hot-swap speed change then).
+# Boot with nfx.sdk=keep to stop after step 1 (SDK link scan stays in charge, for debugging).
+. /opt/bcm/sdk.sh
 
 sdk "linkscan SwPortBitMap=xe2,xe3 HwPortBitMap=ge,xe0,xe1" || exit 1
 # SFP+ port LEDs: our LED program reads link/activity from the chip's own LED scan, so it keeps running
@@ -63,7 +55,13 @@ done
 # CPU, ge0-ge11 (2-13), xe0/xe1 (26/27), uplinks xe2/xe3 (28/29); a down port just drops what it is sent
 sdk "setreg EPC_LINK_BMAP 0x3c003ffd" || exit 1
 mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL
+echo "CTRL=$CTRL EN=$EN SCAN=$SCAN" > $W/scan.regs
 RSS=$(awk '/VmRSS/ {print $2}' /proc/$(pidof bcm.user)/status 2>/dev/null)
+if ! grep -q nfx.sdk=exit /proc/cmdline; then
+  : > $W/live.log
+  log "switch handed to the hardware; SDK idle (${RSS:-?} kB) for SFP+ speed changes; link from CMIC $(mm 0x018)"
+  exit 0
+fi
 echo exit >> $W/cmd.in
 i=0; while pidof bcm.user > /dev/null; do i=$((i+1)); [ $i -gt 100 ] && { log "bcm.user did not exit"; exit 1; }; sleep 0.1; done
 echo >> $W/cmd.in          # the feeding tail -F ends on its next write

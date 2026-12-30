@@ -126,6 +126,11 @@ Nothing here is copied from vendor firmware or software.
   - **SFP+ ports at 1G**: the TSCE4 SerDes takes `if=gmii speed=1000` (1000BASE-X) and `if=sgmii` (XLMAC
     `SPEED_MODE` 2). After the SDK exits, the CMIC hardware link scan reads a single 0 every few seconds on
     such a port while the link is up (the SDK software link scan sees it steady); `linkwatch.sh` debounces it.
+    1G partners (seen: a 1000BASE-SX switch port) need CL37 autoneg: with `an=off` their frames stop.
+  - **Changing an SFP+ port speed later** (T106) needs the SDK's own `port` command: writing the registers that
+    differ (XLMAC_MODE, XLMAC_RX_LSS_CTRL, TSC lane 0xc050/0xc181/0xc184/0xc186) is not enough, and warm boot is
+    not in our SDK build. With the front ports out of the SDK's link scan, that command rewrites
+    `EPC_LINK_BMAP` to CPU + uplinks and leaves the port's MAC in soft reset; both must be written back at once.
   - **The PHY lanes must be locked in fiber mode** (these are optical-only cages; ge-0/0/8/9 are separate
     copper ports): RDB `0x021` = `0x7e0b` (mode bits 2:1 = 01, fiber; bit 0 = 1 so MII registers 0.. are the
     1000BASE-X ones, which makes the CMIC link scan see the fiber link), then 1000X MII control `0x1340`
