@@ -9,7 +9,8 @@
 #   NFX_FEED=<file>            read frames from a file instead of the virtio-serial port (tests)
 set -u
 PORT=${NFX_FEED:-/dev/virtio-ports/org.nfx.ports}
-[ -r "$PORT" ] || { echo "nfx-ports: no feed ($PORT); enable it on the underlay: Admin -> VM hardware" >&2; exit 1; }
+[ -e "$PORT" ] || { echo "nfx-ports: no feed ($PORT); enable it on the underlay: Admin -> VM hardware" >&2; exit 1; }
+[ -r "$PORT" ] || { echo "nfx-ports: $PORT is readable by root only: run it with sudo" >&2; exit 1; }
 
 frame() { # newest complete frame on stdout: wait up to 12 s for one, then drain what is queued for 1 s more
   local l t=12 cur="" last="" in=0
