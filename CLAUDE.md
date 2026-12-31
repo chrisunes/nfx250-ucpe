@@ -8,7 +8,7 @@ before touching the switch, kernel or boot path. Do not re-derive what is writte
 
 ## One task at a time
 
-1. Take the **first** task in `docs/TASKS.md` whose status is `TODO` (skip `NEEDS-OWNER` and `BLOCKED`).
+1. Take the **first** task in `docs/TASKS.md` whose status is `TODO` (skip `NEEDS-OWNER`, `BLOCKED` and `OPTIONAL`).
    If the owner names a task, take that one instead.
 2. Set it to `DOING`. Do only that task. If you find other work, add it as a new `TODO` row; do not do it.
 3. Meet the task's acceptance criteria. Test on QEMU first; test on the box when the criteria need hardware.
