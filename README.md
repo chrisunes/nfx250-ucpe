@@ -70,8 +70,9 @@ Working on one lab unit today (USB stick boot; details and evidence in [docs/TAS
   - Admin `u`/`v` (T94).
 
   Images are checked by sha256 only so far.
-- **SSD install.** Installing to the internal SSD ([docs/ssd-install.md](docs/ssd-install.md)) is prepared and
-  tested in QEMU, but **not yet run on the box** (T74). The USB stick stays a recovery path.
+- **SSD install.** Installing to the internal SSD ([docs/ssd-install.md](docs/ssd-install.md)) runs on the box
+  (T74): it boots from the SSD alone, and the USB stick still boots as recovery from the firmware boot menu. The
+  firmware drops the A/B boot entries from its boot order, so the SSD boots its fallback copy for now (T121).
 - **Other guests.** OPNsense and RouterOS CHR also boot with all 14 VFs (T45).
 
 Open (see [docs/TASKS.md](docs/TASKS.md)):
