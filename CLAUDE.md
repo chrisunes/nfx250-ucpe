@@ -28,6 +28,10 @@ before touching the switch, kernel or boot path. Do not re-derive what is writte
   the owner may happen in any language.)
 - **No vendor material, ever.** No Juniper/Insyde firmware, code, modules, keys, certificates, BIOS or flash
   dumps, Junos images, or offsets/hashes taken from them. Only open, redistributable sources, fetched at build time.
+  For interoperability the owner may read vendor files on their own box and pass on a hint (where to look).
+  A hint is not a fact: only what an independent test on the hardware confirms goes in the repo, written up
+  as that test so anyone can repeat it without vendor software. Never copy vendor text, values, tables or code,
+  never decompile vendor binaries, and never cite a vendor file as the source.
 - **No personal data in the repo**: no real IP addresses, hostnames, user names, home paths, SSH keys, serials
   or MAC addresses of a specific unit. Use `192.0.2.0/24` / `198.51.100.0/24` for examples.
 - **No third-party binaries committed.** Build scripts fetch and verify sources (checksums/signatures).
