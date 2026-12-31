@@ -27,7 +27,7 @@ Any task that changes the image size updates the tables below.
 | Item | Now | Target | How (task) |
 |---|---:|---:|---|
 | `bcm.user` | 39.9 MB raw, 9.7 MB gzip (Greyhound profile, default since T09) | < 40 MB raw | done (T08, T09); `-ffunction-sections`/`--gc-sections` not tried yet |
-| VMM incl. libraries | 32.5 MB raw (Buildroot QEMU 10.2.0, musl, KVM only, T10; was 62 MB) | < 6 MB | one static minimal VMM (T100), built by Buildroot (T10) |
+| VMM incl. libraries | 31.8 MB raw, 5.0 MB in the xz root (Buildroot QEMU 10.2.0, musl, KVM only, T10; was 62 MB) | kept | T100: owner kept QEMU; a static cloud-hypervisor (6.7 MB raw, 2.7 MB xz) would save about 2 MB but lacks R40's NIC features |
 | kernel | ≈ 12 MB | < 6 MB | drop unused drivers/filesystems/protocols (T61); IPv6 already gone (T28) |
 | flashrom | 2 MB | 0 in release | dev/unlock image only |
 | compression | root xz (squashfs, T11), kernel gzip | xz or zstd | kernel compression (T10) |

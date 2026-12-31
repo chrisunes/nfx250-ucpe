@@ -76,7 +76,6 @@ Open (see [docs/TASKS.md](docs/TASKS.md)):
 - optional, not needed for a lab box: signed images, i.e. Secure Boot signing and refusing unsigned upgrades
   (T90, T93); until then upgrades are checked by sha256;
 - owner Secure Boot keys on the unit (T95, done by the owner);
-- a smaller VMM to replace QEMU (T100);
 - on a 100 Mb/s link the copper link LED goes dark after a while (T111);
 - the front mode button and the SPD/DX/EN lamps are not used yet (T118);
 - hardening status: [docs/hardening.md](docs/hardening.md).

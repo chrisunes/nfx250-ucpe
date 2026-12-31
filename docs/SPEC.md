@@ -108,7 +108,7 @@ straight to the guest. The underlay is isolated from the (internet-facing) guest
     - **No optics (`ethtool -m`) and no switch-port counters (`ethtool -S`).** virtio has no
       module-EEPROM operation. A VF has none either (`ixgbevf`). On both kinds of port, optics and
       port counters come from `nfx-ports` in the guest (R11c).
-    - The chosen VMM must support virtio-net speed/duplex and link control (check with T100).
+    - The chosen VMM must support virtio-net speed/duplex and link control (T100: QEMU does, kept).
 
 ### 3.3 Port-status agent (link + optics)
 - **R10** A small resident agent polls **per-front-port link status** from the switch (SDK/BDE

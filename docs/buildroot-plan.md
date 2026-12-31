@@ -17,7 +17,6 @@ buildroot/                         BR2_EXTERNAL tree (in this repo)
     post-image.sh                  embed initramfs + builtin cmdline -> BOOTX64.EFI, run the QEMU smoke test
   package/
     openbcm/                       OpenBCM at the pinned commit + patches/ + Make.local (Greyhound only)
-    cloud-hypervisor/              per T100 (check first whether upstream Buildroot already has a package)
 build/buildroot.sh                 fetch pinned Buildroot release, make nfx250_defconfig, make
 ```
 
@@ -29,7 +28,7 @@ build/buildroot.sh                 fetch pinned Buildroot release, make nfx250_d
 | init / shell | BusyBox, static, our `inittab` | as today, nothing else |
 | kernel | our `nfx-6.12.config`, built by Buildroot | one kernel config for both paths |
 | rootfs | cpio, **xz** (or zstd) compressed, embedded in the kernel | smaller than gzip; RAM-only root |
-| VMM | cloud-hypervisor (T100), no QEMU | size budget, R37 |
+| VMM | QEMU 10.2.0, KVM only (T100: owner kept QEMU) | size budget, R37, R40 |
 | VF setup | minimal `ip` from iproute2 (only `ip link set … vf …` is missing from BusyBox) | needed for T31 |
 | OpenBCM | Greyhound-only `bcm.user` + BDE modules | largest component today |
 | dev extras | dropbear, flashrom only with `NFX_DEV=1` | not in release (R20) |
@@ -37,7 +36,7 @@ build/buildroot.sh                 fetch pinned Buildroot release, make nfx250_d
 
 ## Order of work
 
-1. T100 decides the VMM (needs a Rust toolchain on the build host).
+1. T100 decided the VMM: QEMU stays (2026-12-31).
 2. External tree with BusyBox + kernel + overlay only; QEMU smoke test passes (`nfx-ucpe: READY`).
 3. Add the OpenBCM package; switch comes up on the box.
 4. Add the VMM; the guest boots on the box.

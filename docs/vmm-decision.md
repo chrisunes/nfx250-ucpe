@@ -1,6 +1,8 @@
-# VMM choice (T100) — proposal
+# VMM choice (T100)
 
-Status: **built, not adopted; owner to decide** (see Findings below and TASKS T100).
+Status: **decided 2026-12-31 by the owner: keep QEMU** (Buildroot QEMU 10.2.0, musl, KVM only, seccomp, run
+confined, T102/T104). Why: see Findings. The proposal and test plan below are kept as written in 2026-12-29;
+`build/vmm/build-cloud-hypervisor.sh` still builds cloud-hypervisor for a later look, outside the image build.
 
 ## Requirements (SPEC R8, R13, R37–R39)
 
