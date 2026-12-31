@@ -16,8 +16,8 @@ Nothing here is copied from vendor firmware or software.
   embedded initramfs, builtin command line) on a FAT32 GPT stick. Some sticks are not offered as boot devices;
   a stick with a plain GPT + FAT32 partition works.
 - **Do not use `memmap=` reservations** with the EFI stub: the stub may place boot data inside the reserved
-  range and the kernel then faults in `boot_params_ksysfs_init`. (The vendor stack reserved 256 MB at 1 GB for
-  its switch daemon; our BDE driver allocates its own DMA pool, `dmasize=16M`.)
+  range and the kernel then faults in `boot_params_ksysfs_init`. Our BDE driver allocates its own DMA pool
+  (`dmasize=16M`), so no reservation is needed.
 - **Serial clock**: the ACPI `_DSD` for COM1 reports `clock-frequency = 2457600`. Linux 6.x 8250_pnp honours it,
   so 9600 baud comes out wrong. Our kernel builds without `SERIAL_8250_PNP` (needs `EXPERT`) and uses the legacy
   1.8432 MHz base. Console 9600 8N1. Guests such as VyOS use 115200.
@@ -212,11 +212,12 @@ Nothing here is copied from vendor firmware or software.
   (MACs count RX, no learning). With `init mmu` the SDK writes `gh_tdm_cascade` itself (96 entries, read back
   identical to the earlier hand-written `tdm.soc`), the control reads `0xbe` (`DISABLE=0`, `WRAP_PTR=95`), and the
   MMU buffers get their real setup too (`CFAPCONFIG` 0x3fff). Not an SDK bug; no patch needed.
-- **Per-port S-tag (QinQ), as the vendor stack used**: each front port is an untagged member of its own VLAN with
+- **Per-port S-tag (QinQ) design**: each front port is an untagged member of its own VLAN with
   that VLAN as PVID; the uplink is a tagged member. `dtag mode <front ports> external` (customer) and
   `dtag mode xe2,xe3 internal` (provider), TPID 0x8100. Without dtag, frames that already carry a tag are
   classified by their own VID and dropped. Default map: even ge ports → xe2, odd → xe3,
-  S-tags 513/512, 613/612 … 1013/1012, xe-0/0/12 → 1113, xe-0/0/13 → 1112.
+  S-tags 513/512, 613/612 … 1013/1012, xe-0/0/12 → 1113, xe-0/0/13 → 1112 (our choice: any free VLAN IDs
+  work, one per front port).
 - **Uplink balance** (checked with `vlan show` / `pvlan show` on the running switch): even front ports
   ge-0/0/0,2,4,6,8,10 and SFP+ xe-0/0/12 → xe2 → X552 `03:00.0`; odd ports ge-0/0/1,3,5,7,9,11 and xe-0/0/13 →
   xe3 → X552 `03:00.1`. So the two SFP+ ports sit on **different** 10G uplinks, and 10G in on xe-0/0/12 and out on
@@ -348,7 +349,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   - The S-VLAN follows the VF MAC: the guest must keep the MAC the underlay assigned. `trust on` (needed
     for VF promisc/allmulti) also lets the guest change it, which would break the mapping.
   - In this mode the PF's own `<uplink>.<S-tag>` interfaces cannot send (their tags go out as 0x8100 and
-    the PF MAC has no S-VLAN), so it is VF-only on that PF, like the vendor stack.
+    the PF MAC has no S-VLAN), so it is VF-only on that PF.
 - **Transparent ports (T38): the host sends with an 802.1ad tag, the uplinks accept it.** Linux (8021q, tc
   `vlan push`) can write only 0x8100 or 0x88a8 tags, and ixgbe has no 802.1ad TX offload, so the kernel puts a
   0x88a8 tag into the frame itself. The switch has four outer TPID registers (`ING_OUTER_TPID_0..3` = 0x8100,
@@ -371,7 +372,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   enable and the VLAN filter (VFTA/VLVF) and ixgbe does not notice; a link down/up restores TX but not the
   filter. `echo 1 > sriov_numvfs; echo 0 > sriov_numvfs` forces a full reinit and restores both.
 - No NIC on this board has a programmed MAC under Linux: the X552 ports and the I210 all read as an Intel
-  OUI or a placeholder with zero low bytes (the vendor stack keeps the unit MACs elsewhere). VF MACs are
+  OUI or a placeholder with zero low bytes (the unit MACs are not in the NICs). VF MACs are
   `02:4e:` + 3 bytes of md5(DMI product UUID) + the port index (T32); the UUID is unit-specific.
 - VFIO passthrough of the VFs works with the stock options (`intel_iommu=on iommu=pt`): every VF sits in
   its own IOMMU group; the guest drives it with ixgbevf (T32).
