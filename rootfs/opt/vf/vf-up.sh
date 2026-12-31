@@ -57,9 +57,9 @@ echo "$MAP" | while read name stag pf vf; do
   mac=$(printf '02:4e:%s:%02x' "$B" $i); m=$(port_mode $name)
   if [ $m = transparent ]; then
     # the VF stays unused, its link off; the guest NIC gets the same MAC as the VF would have had
-    $IP link set $dev vf $vf state disable; tp_up $i $dev $stag || log "transparent setup failed for $name"
+    $IP link set $dev vf $vf state disable; tp_up $i $dev $stag || { log "transparent setup failed for $name"; /opt/bcm/fled.sh alm major; }
   else
-    $IP link set $dev vf $vf mac $mac vlan $stag spoofchk off trust on || log "VF setup failed for $name"
+    $IP link set $dev vf $vf mac $mac vlan $stag spoofchk off trust on || { log "VF setup failed for $name"; /opt/bcm/fled.sh alm major; }
     echo "vlan mac add MACaddress=$mac VLan=$stag Prio=0" >> $W/cmd.in
   fi
   echo "$i $name $stag $dev $vf $(basename "$(readlink /sys/bus/pci/devices/$pci/virtfn$vf)") $mac $m" >> /run/nfx-ports
@@ -75,8 +75,8 @@ if [ $n -gt 0 ]; then
   log "$n port(s) transparent (virtio NIC through the host), $((14 - n)) VF(s); map in /run/nfx-ports"
 else log "14 VFs ready (one per front port, not bound on the host), map in /run/nfx-ports"; fi
 # last switch command done: the SDK hands the chip to the hardware and exits (T54)
-/opt/bcm/sdk-detach.sh
-# front-port link -> VF link (T50)
+if /opt/bcm/sdk-detach.sh; then /opt/bcm/fled.sh sys ok; else /opt/bcm/fled.sh alm major; fi
+# front-port link -> VF link (T50); it also keeps MST / ALM amber in step with the guest (T66)
 setsid /opt/vf/linkwatch.sh > /dev/null 2>&1 < /dev/null &
 # guest (R19): start it if one is installed
 /opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null

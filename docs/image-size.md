@@ -46,5 +46,6 @@ Any task that changes the image size updates the tables below.
 | T114 | dev 23 225 344 (−553 472) | 15 012 461 | kernel 1360 → 1315 built-in options: no netconsole/netpoll, BPF syscall, HID, PS/2 keyboard, PIIX, CD-ROM, macvlan, EFI mixed mode |
 | T113 | dev 23 229 440 (+4 096) | — | dropbear 2026.91 → 2026.95 (dev images only) |
 | T116 | dev 22 909 952 (−319 488); release 22 778 880 (was 23 094 272) | dev —; release 14 565 021 | busybox 402 → 308 applets (1 152 840 → 898 888 bytes): no package managers, servers, unused network clients, runit, UBI/NAND, console font/keymap tools; QEMU's `libz` is a link to `/lib` |
+| T66 | dev 22 914 048 (+4 096) | — | `fled.sh` (front SYS/ALM/MST LEDs, 35 lines of shell) and its calls |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

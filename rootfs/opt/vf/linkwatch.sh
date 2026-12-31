@@ -24,7 +24,11 @@ cage() { c=$(devmem 0xfc800088 32 2>/dev/null); [ "$c" = 0xFFFFFFFF ] && c=0; ec
 C=$(cage); CN=$C; CT=0
 # T47/T68: log the whole link bitmap and FPGA 0x84 / 0x88 (optics control and status, ALM LED) when one of them
 # changes and the new value holds for two reads (so the single 0 reads of a 1G SFP+ port are not logged)
-brd() { echo "$v $(devmem 0xfc800084 32 2>/dev/null) $(devmem 0xfc800088 32 2>/dev/null)"; }
+# (0x88 without the SYS/ALM/MST bits 16-21, which fled.sh sets)
+brd() { echo "$v $(devmem 0xfc800084 32 2>/dev/null) $(printf 0x%08X $(( $(devmem 0xfc800088 32 2>/dev/null) & ~0x3f0000 )))"; }
+# T66: MST / ALM amber follow the guest; fled.sh runs only when the QEMU process appears or goes away
+gup() { [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && echo 1 || echo 0; }
+G=""
 v=$(devmem $R 32); BL=$(brd); BP=$BL; log "board: link bitmap, FPGA 0x84, 0x88 = $BL"
 while :; do
   k=$(cage)
@@ -35,6 +39,7 @@ while :; do
     fi
   fi
   v=$(devmem $R 32)
+  g=$(gup); [ "$g" != "$G" ] && { G=$g; /opt/bcm/fled.sh guest; }
   BN=$(brd); [ "$BN" != "$BL" ] && [ "$BN" = "$BP" ] && { log "board: $BL -> $BN (up $(cut -d' ' -f1 /proc/uptime) s)"; BL=$BN; }; BP=$BN
   for p in $PORTS; do
     name=${p%%:*}; r=${p#*:}; b=${r%%:*}; r=${r#*:}; dev=${r%%:*}; r=${r#*:}; vf=${r%%:*}; r=${r#*:}; i=${r%%:*}; mode=${r#*:}

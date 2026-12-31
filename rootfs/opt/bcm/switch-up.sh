@@ -48,6 +48,7 @@ while read label sdk bcm bit stag up vf; do
 done < /run/ports.map
 sleep 5
 log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/carrier) (1 = 10G link up); 14 VLAN interfaces made"
-/opt/bcm/sdk-detach.sh     # the SDK hands the chip to the hardware and exits (T54)
+# the SDK hands the chip to the hardware and exits (T54)
+if /opt/bcm/sdk-detach.sh; then /opt/bcm/fled.sh sys ok; else /opt/bcm/fled.sh alm major; fi
 # guest (R19): start it if one is installed
-/opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null
+/opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null; r=$?; /opt/bcm/fled.sh guest; exit $r

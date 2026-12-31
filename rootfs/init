@@ -66,8 +66,10 @@ fi
 # Keep the Intel TCO watchdog fed if the firmware or a previous OS armed it.
 [ -c /dev/watchdog ] && { watchdog -T 60 -t 10 /dev/watchdog && log "watchdog fed"; }
 
-# Switch chip + one VLAN interface per front port, in the background (skips itself if no BCM56063).
-[ -x /opt/bcm/switch-up.sh ] && ! grep -q nfx.noswitch /proc/cmdline && /opt/bcm/switch-up.sh &
+# Switch chip + one VLAN interface per front port, in the background (skips itself if no BCM56063). It goes on
+# into the VF setup and the guest start: a failure anywhere on the way lights ALM red (T66).
+/opt/bcm/fled.sh sys boot
+[ -x /opt/bcm/switch-up.sh ] && ! grep -q nfx.noswitch /proc/cmdline && { /opt/bcm/switch-up.sh || /opt/bcm/fled.sh alm major; } &
 
 # Management port: the I210 at 0000:08:00.0, bridged as "mgmt" so the guest's eth0 (tap vmgmt, added by
 # vm-up.sh) sits on the mgmt LAN with an address of its own (T55). The bridge keeps the I210's MAC, so adding

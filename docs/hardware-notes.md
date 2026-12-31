@@ -173,8 +173,14 @@ Nothing here is copied from vendor firmware or software.
     `sdk-detach.sh` does both steps at boot.
 - **Front-panel SYS / ALM / MST LEDs** (T66): driven by the same LPC FPGA. FPGA `0x88` reads `0x00110111`
   with no alarm; pulling the mgmt cable raised a Major alarm in the vendor OS, ALM turned red and `0x88`
-  became `0x00150111` (bit 18), and it went back with the cable. The other nibbles of `0x88` are probably the
-  other LEDs (not yet tested). FPGA `0x90` changes by itself (`0x3939`/`0x393a`).
+  became `0x00150111` (bit 18), and it went back with the cable. FPGA `0x90` changes by itself (`0x3939`/`0x393a`).
+  **Map (T66, one bit written at a time with the owner watching, cage bits 0-7 kept):** bit 8 = SPD, 9 = DX,
+  10 = EN (the port-LED mode lamps), 16 = SYS green, 17 = SYS green blinking (the value at power-on, `0x00020066`
+  here: the FPGA blinks it by itself), 18 = ALM red, 19 = ALM amber, 20 = MST green, 21 = MST green blinking.
+  Bits 11 and 24-27 hold a written value but light nothing seen; 12-15, 22, 23 and 28-31 read back 0. The front
+  panel also has a PH lamp that none of these bits lit. **The mode button** next to SPD/DX/EN is FPGA `0x84`
+  bit 29, active low (`0x36000010` → `0x16000010` while pressed, ~0.12 s per short press; sampled 0x80-0xfc,
+  nothing else changed). The button below it is the hardware reset: pressing it reboots the box at once.
   BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
   Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
