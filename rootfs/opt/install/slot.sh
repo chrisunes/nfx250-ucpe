@@ -22,9 +22,25 @@ reason() { st | sed -n 's/.* reason=\(.*\) $/\1/p'; }
 other() { [ "$1" = A ] && echo B || echo A; }
 put() { [ -d /cfg ] || return 1; echo "$*" > $F.new && mv $F.new $F && sync; }
 
+# The slot this boot came from, by the partition the firmware loaded it from (T121): the GPT partition GUID in
+# the hard-drive node of the BootCurrent entry's device path. NFXA/NFXB: that slot. NFXESP: its copy of the
+# known-good slot (the NFX250's firmware drops "NFX A/B" from BootOrder and boots the SSD's default path, so
+# a normal boot from the SSD lands here). Anything else (the stick, PXE): "stick".
+hexb() { od -An -tx1 -v | tr -d ' \n'; }
+entry_guid() {  # entry_guid <XXXX>: partition GUID of Boot<XXXX>'s first hard-drive node (type 4, subtype 1)
+  f=/sys/firmware/efi/efivars/Boot$1-8be4df61-93ca-11d2-aa0d-00e098032b8c; [ -r $f ] || return 1
+  h=$(hexb < $f); h=${h#*04012a00}; [ ${#h} -ge 72 ] || return 1; echo $h | cut -c41-72; }
+part_guid() {   # part_guid <LABEL>: the GPT unique partition GUID of the partition with that file system label
+  p=$(findfs LABEL=$1 2>/dev/null) || return 1; p=${p#/dev/}; n=$(cat /sys/class/block/$p/partition) || return 1
+  d=$(basename "$(readlink -f /sys/class/block/$p/..)")
+  l=$(dd if=/dev/$d bs=8 skip=73 count=1 2>/dev/null | od -An -tu1 -v); s=0; m=1   # header at 512, entries LBA at +72
+  for x in $l; do s=$((s + x * m)); m=$((m * 256)); done; [ $s -gt 0 ] || return 1
+  dd if=/dev/$d bs=16 skip=$(( (s * 512 + (n - 1) * 128 + 16) / 16 )) count=1 2>/dev/null | hexb; }
 current() {
-  c=$($EB list 2>/dev/null | sed -n 's/^BootCurrent: *//p')
-  for s in A B; do n=$($EB find "NFX $s" 2>/dev/null) && [ "$n" = "$c" ] && { echo $s; return; }; done; echo stick; }
+  c=$($EB list 2>/dev/null | sed -n 's/^BootCurrent: *//p'); g=$(entry_guid "$c") || { echo stick; return; }
+  for s in A B; do [ "$g" = "$(part_guid NFX$s)" ] && { echo $s; return; }; done
+  if [ "$g" = "$(part_guid NFXESP)" ]; then s=$(val good); echo ${s:-A}; return; fi
+  echo stick; }
 
 confirm() {  # confirm <slot>
   s=$1; o=$(other $s); a=$($EB find "NFX $s") || return 1; b=$($EB find "NFX $o")

@@ -22,7 +22,7 @@ One GPT on the target disk, five partitions: the A/B layout of [ab-layout.md](ab
 - **On the NFX250's firmware** the entries are created, but at the next boot the firmware rebuilds
   `BootOrder` from its own entries (the SSD's default path, PXE, and a USB stick when one is plugged in)
   and leaves "NFX A/B" out. The box then boots `NFXESP`'s copy, which is the known-good slot, so it works.
-  Whether a trial boot through `BootNext` is honoured there has not been checked yet (T121).
+  A one-shot trial boot through `BootNext` is still honoured, for an entry outside `BootOrder` too (T121).
 - `install-disk.sh slots` lists both slots with version, image sha256 and state (running, good, trying, boots
   next); it mounts the slot partitions read-only for a moment and writes nothing.
 - The GPT is written by the shell script itself (busybox `xxd` + `crc32`), so the image carries no

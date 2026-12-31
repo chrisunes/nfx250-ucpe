@@ -70,13 +70,13 @@ run disk vars <<EOF
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A')"; $X next \$($X find 'NFX B'); echo SW-\$((3*21))
+send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A') SLOT=\$(/opt/install/slot.sh current)"; $X next \$($X find 'NFX B'); echo SW-\$((3*21))
 wait|SW-63
 send|reboot
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker /vm/vyos/marker; $I slots; echo "CUR-B=\$($X list | sed -n 's/^BootCurrent: //p') B=\$($X find 'NFX B')"; echo CHECK-\$((4*21))
+send|cat /cfg/marker /vm/vyos/marker; $I slots; echo "CUR-B=\$($X list | sed -n 's/^BootCurrent: //p') B=\$($X find 'NFX B') SLOT=\$(/opt/install/slot.sh current)"; echo CHECK-\$((4*21))
 wait|CHECK-84
 send|poweroff -f
 EOF
@@ -85,7 +85,7 @@ run fallback fresh <<EOF
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker; grep -E ' /cfg ' /proc/mounts | cut -d' ' -f1; echo FB-\$((5*21))
+send|cat /cfg/marker; grep -E ' /cfg ' /proc/mounts | cut -d' ' -f1; echo "FB-SLOT=\$(/opt/install/slot.sh current)"; echo FB-\$((5*21))
 wait|FB-105
 send|poweroff -f
 EOF
@@ -93,7 +93,7 @@ r3=$?
 grep -a -E 'install-disk|NEG[12]=|INSTALL-RC=|sd[ab] ' "$E/install.log" | grep -v '^.*# ' | cut -c1-150
 grep -a -E '^EB |UEFI:' "$E/install.log" | cut -c1-150
 grep -a -E 'nfx-ucpe: (config|guest storage)|^kept|^guest|^/dev/sda|Kernel panic|  slot |^CUR-' "$E/disk.log" | cut -c1-150
-grep -a -E '^kept|^/dev/sda' "$E/fallback.log" | sed 's/^/fallback: /'
+grep -a -E '^kept|^/dev/sda|^FB-SLOT=' "$E/fallback.log" | sed 's/^/fallback: /'
 ab() { tr -d '\r' < "$E/disk.log" | grep -a -o "^CUR-$1=[0-9A-F]* $1=[0-9A-F]*" | head -1; }
 same() { set -- $(ab $1 | tr '=' ' '); [ -n "${2:-}" ] && [ "$2" = "${4:-}" ]; }
 sgdisk -v "$E/disk.img" | head -2
@@ -103,6 +103,6 @@ sgdisk -v "$E/disk.img" | head -2
   && grep -aq 'config: /dev/sda4 (NFXCFG)' "$E/disk.log" && grep -aq 'guest storage: /dev/sda5 (NFXVM)' "$E/disk.log" \
   && [ $(grep -ac '^kept' "$E/disk.log") -ge 2 ] && [ $(grep -ac '^guest' "$E/disk.log") -ge 2 ] && ! grep -aq 'Kernel panic' "$E/disk.log" \
   && grep -aq '^EB Boot[0-9A-F]*  NFX A' "$E/install.log" && grep -aq '^EB Boot[0-9A-F]*  NFX B' "$E/install.log" \
-  && same A && same B && grep -aq 'slot A .*version t82-test .*running, good' "$E/disk.log" && grep -aq 'slot B .*version t82-test .*running' "$E/disk.log" \
+  && same A && same B && grep -aq '^CUR-A=.* SLOT=A' "$E/disk.log" && grep -aq '^CUR-B=.* SLOT=B' "$E/disk.log" && grep -aq 'slot A .*version t82-test .*running, good' "$E/disk.log" && grep -aq 'slot B .*version t82-test .*running' "$E/disk.log" \
   && grep -aq '^kept' "$E/fallback.log" && grep -aq '^/dev/sda4' "$E/fallback.log" \
   && echo PASS || { echo FAIL; exit 1; }

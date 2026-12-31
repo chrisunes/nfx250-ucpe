@@ -50,6 +50,13 @@ Nothing here is copied from vendor firmware or software.
   `JSetup` zero, same `BootOrder`): the option lives in a setup variable the firmware does not expose at
   runtime. With the stick removed the firmware falls through to the next entries (internal SSD); keep it in
   mind when the stick is pulled.
+- **Boot entries after the SSD install (T74, T121)**: the firmware keeps entries added from Linux ("NFX A",
+  "NFX B"), but when the set of boot devices changes (stick pulled or plugged) it rebuilds `BootOrder` from its
+  own entries only: `HDD00.1` (the SSD's `NFXESP` default path), `ETH00`, and `USB00` first while a stick is
+  in. `BootNext` is still honoured for one boot for an entry that is not in `BootOrder` (`BootNext` = NFX A
+  from the stick: `BootCurrent` = that entry, then `BootNext` gone, `BootOrder` unchanged). The firmware's
+  own `HDD00.1` entry has a normal hard-drive device path node with the partition's GPT GUID, so the partition
+  a boot came from can be read from `BootCurrent` (what `slot.sh current` does).
 - busybox init: the console shell must be bound to the tty (`ttyS0::respawn:/bin/cttyhack /bin/sh -l`);
   `::respawn:-/bin/sh` on `/dev/console` dies at once and the console accepts no input.
 - **No fds 0-2 at boot (T110)**: the initramfs has no `/dev/console` node, so the kernel starts stage1-init, and

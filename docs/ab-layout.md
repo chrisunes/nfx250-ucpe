@@ -5,8 +5,8 @@ slot (`upgrade.sh`), and the health check confirms or rolls back (`slot.sh`). Al
 (`build/test/qemu-{efiboot,install,health,upgrade}-test.sh`). On the NFX250 the layout is installed on the SSD and
 boots (T74); the boot variable sequence passed on its firmware with the slots on a USB stick (T81). With the
 slots on the SSD the firmware drops the slot entries from `BootOrder` (see
-[Boot selection](#boot-selection-without-an-extra-bootloader)); a full trial boot there is still to be checked
-(T121). Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and rollback), R35
+[Boot selection](#boot-selection-without-an-extra-bootloader)); `BootNext` still starts a slot there (T121). A
+complete upgrade on the box is still to be run. Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and rollback), R35
 (signed images, optional), R23 (read-only running root).
 
 ## What a slot is
@@ -56,9 +56,15 @@ lands in the `BootOrder` slot.
 **With the slots on the internal SSD (T74)** the entries survive, but once the set of boot devices changed
 (the stick removed) the firmware rebuilt `BootOrder` from its own entries (the SSD's default path, PXE, and
 the stick while it is plugged in) and left "NFX A/B" out. The box then boots `NFXESP`'s copy, which is the
-known-good image, so normal boots and rollback still land on the good slot. Whether `BootNext` still starts
-the trial slot in that state is open (T121); if it does not, the trial boot has to go through `NFXESP` or
-re-add the entries at each boot.
+known-good image, so normal boots and rollback still land on the good slot. `BootNext` still starts a slot
+whose entry is not in `BootOrder` (T121: from the stick, `BootNext` = "NFX A" booted slot A once, then the
+firmware deleted `BootNext` and left `BootOrder` as it was), so the trial boot works as designed.
+
+**Which slot is running** (`slot.sh current`) is read from the partition the firmware loaded the image from:
+the GPT partition GUID in the hard-drive node of the `BootCurrent` entry's device path. `NFXA`/`NFXB` mean
+that slot; `NFXESP` means its copy of the known-good slot (`good=` in `slot.state`); anything else (the
+stick, PXE) means no slot, and the upgrader refuses. Matching the entry number alone is not enough: a normal
+boot from the SSD comes through the firmware's own entry for the disk, not through "NFX A/B".
 
 UEFI variables are written by one small script (`efiboot.sh`), limited to `BootOrder`, `BootNext` and the
 project's own `Boot####` entries, and only by the installer and the upgrade and confirm steps.

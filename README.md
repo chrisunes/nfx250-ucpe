@@ -203,8 +203,9 @@ button is not used: no input for it has been found that software can read reliab
   A guest that changes the MAC loses that port.
 - **Ethernet pause frames are never forwarded.** They end at the first MAC that sees them.
 - **UEFI boot order on this firmware.** The firmware rebuilds its boot order and leaves out the "NFX A/B"
-  entries, so an installed box boots the `NFXESP` copy. Rollback still works that way. Whether the trial boot
-  through `BootNext` is honoured has not been checked on the box yet.
+  entries, so an installed box boots the `NFXESP` copy of the good slot. That is fine: rollback lands there, and
+  the one-shot trial boot through `BootNext` is honoured even for an entry outside the boot order (checked on
+  the box). A complete upgrade A→B on the box is still to be run.
 - **Images are checked by sha256 only.** Signed images (Secure Boot with your own keys) are designed but
   optional, and not built yet. BusyBox `wget` does not check TLS certificates, so the sha256 you enter is what
   you trust.
@@ -217,7 +218,7 @@ state are in [docs/hardening.md](docs/hardening.md).
 
 Still open:
 
-- checking the A/B trial boot on the box's firmware;
+- one complete A→B upgrade on the box (the parts are checked: trial boot, slot detection, QEMU end to end);
 - 10G throughput measured with a traffic generator;
 - optional: signed images and your own Secure Boot keys.
 
