@@ -20,7 +20,8 @@ Working on one lab unit today (USB stick boot; details and evidence in [docs/TAS
   [docs/secure-boot-unlock.md](docs/secure-boot-unlock.md). The image is one file, `BOOTX64.EFI`:
   - kernel 6.12 with the CPU microcode built in;
   - a read-only xz root;
-  - everything built by Buildroot (LTS, musl) from verified sources.
+  - everything built by Buildroot (LTS, musl) from verified sources, reproducibly: the same commit gives
+    the same `BOOTX64.EFI`, byte for byte (T117).
 
   It is about 23 MB, dev and release builds alike (T10 took it from 36.7 to 25.5 MB, later tasks trimmed
   it further, see [docs/image-size.md](docs/image-size.md)).
@@ -74,7 +75,6 @@ Working on one lab unit today (USB stick boot; details and evidence in [docs/TAS
 Open (see [docs/TASKS.md](docs/TASKS.md)):
 - signed images: Secure Boot signing and refusing unsigned upgrades (T90, T93), owner keys on the unit (T95);
 - a smaller VMM to replace QEMU (T100);
-- a reproducible image (T117);
 - on a 100 Mb/s link the copper link LED goes dark after a while (T111);
 - the front mode button and the SPD/DX/EN lamps are not used yet (T118);
 - hardening status: [docs/hardening.md](docs/hardening.md).
