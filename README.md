@@ -24,13 +24,14 @@ Working on one lab unit today (USB stick boot; details and evidence in [docs/TAS
 
   It is about 23 MB, dev and release builds alike (T10 took it from 36.7 to 25.5 MB, later tasks trimmed
   it further, see [docs/image-size.md](docs/image-size.md)).
-- **Switch.** OpenBCM programs the BCM56063 at boot and then exits; the switch keeps forwarding without it.
+- **Switch.** OpenBCM programs the BCM56063 at boot, hands the chip to the hardware and then stays idle; it
+  is used again only to change an SFP+ port's speed (`nfx.sdk=exit` ends it instead).
   Each front port has its own S-tag on the two 10G-KR uplinks to the X552 NICs.
 - **14 front ports**:
   - `ge-0/0/0`..`9`: copper;
   - `ge-0/0/10`/`11`: 1G SFP;
-  - `xe-0/0/12`/`13`: SFP+, 10G by default. A 1G module in a cage at boot sets that cage to 1000 Mb/s, and
-    changing between a 10G and a 1G module needs a reboot.
+  - `xe-0/0/12`/`13`: SFP+, 10G or 1G by the module in the cage. Swapping in a module of the other kind
+    switches the port within a few seconds, with no reboot (T106).
 
   All of them link and pass traffic. The menu's port view shows link and speed, plus the SFP identity and
   live DOM (temperature, bias, Tx/Rx power).
