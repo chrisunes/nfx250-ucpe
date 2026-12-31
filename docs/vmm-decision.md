@@ -1,6 +1,6 @@
 # VMM choice (T100)
 
-Status: **decided 2026-12-31 by the owner: keep QEMU** (Buildroot QEMU 10.2.0, musl, KVM only, seccomp, run
+Status: **decided 2026-12-31: keep QEMU** (Buildroot QEMU 10.2.0, musl, KVM only, seccomp, run
 confined, T102/T104). Why: see Findings. The proposal and test plan below are kept as written in 2026-12-29;
 `build/vmm/build-cloud-hypervisor.sh` still builds cloud-hypervisor for a later look, outside the image build.
 
@@ -51,7 +51,7 @@ So cloud-hypervisor saves at most about 2 MB of a 23 MB image, and only after it
 an API call for the link state), an edk2 firmware build, and new guest tests. With an all-VF port map QEMU's
 extra features are unused, but the hybrid map (R40) is the default design.
 
-## Test plan (when the toolchain is available)
+## Test plan (not run; kept for a later look at cloud-hypervisor)
 
 1. `build/vmm/build-cloud-hypervisor.sh` → static binary; record its size in `docs/image-size.md`.
 2. On the box, with **no network devices** (nothing reaches the front ports): boot the VyOS ISO

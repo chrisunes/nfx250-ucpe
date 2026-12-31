@@ -1,44 +1,60 @@
-# Buildroot plan (T10)
+# How the image is built
 
-**Status (2026-12-30, T10 done):** `build/buildroot.sh` builds Buildroot 2026.02.3 (LTS, signature-checked) with the external tree in `build/buildroot-ext/`: musl toolchain, static BusyBox (our config), QEMU 10.2.0 (KVM only, seccomp) and SeaBIOS from source. `build/qemu/package-qemu.sh` takes QEMU from it and assembles QEMU's option ROMs from source; there is no iPXE ROM. The host-busybox and packaged-QEMU stopgaps are gone. **T110 (2026-12-30):** the kernel (`board/nfx250/linux.config` + `patches/linux/`, hash-checked 6.12.123), OpenBCM (`package/openbcm`, local site from the pinned sparse checkout, patches applied by a post-rsync hook, built with the musl toolchain), iproute2 `ip`/`tc`, flashrom (internal programmer only) and dev-only dropbear are Buildroot packages too (dropbear built from a newer signed upstream release through `DROPBEAR_OVERRIDE_SRCDIR`, T113); `build/kernel`, `build/openbcm` and `build/userland` are gone and `build/image/` only assembles the image from `br/target`. The VMM is still QEMU (T100). Clean build on 16 cores: 11.5 min (5.4 min with a warm ccache).
+`build/build.sh` produces `BOOTX64.EFI` in one reproducible Buildroot build. Everything in the image is built
+from source fetched at build time and checked against pinned checksums or signatures (`build/versions.env`,
+`build/keys/`). The one exception is the CPU microcode: Intel's redistributable binary for the NFX250's CPU
+only, fetched and checked by sha256. No host binaries end up in the image.
 
-Goal: replace the host-tool stopgaps (Ubuntu's busybox, packaged distro QEMU with 40+ shared libraries) with
-one reproducible Buildroot build that produces `BOOTX64.EFI` within the size budget in `docs/image-size.md`.
+## Steps
+
+1. `build/buildroot.sh` fetches Buildroot (2026.02.x LTS, signature-checked) and builds the
+   `nfx250_defconfig` configuration with the external tree in `build/buildroot-ext/`.
+2. Buildroot builds the musl toolchain, the kernel, BusyBox, QEMU, SeaBIOS, OpenBCM, iproute2, flashrom and
+   (dev images only) dropbear, and installs them with `rootfs/` as the overlay into `br/target`.
+3. `build/image/build-initramfs.sh` makes the read-only root (xz squashfs) and the initramfs from `br/target`.
+   `build/qemu/package-qemu.sh` adds QEMU's option ROMs, built from source.
+4. `build/image/build-efi.sh` embeds the initramfs and the kernel command line in the kernel: the result is the
+   single EFI executable `BOOTX64.EFI`.
+5. `build/test/check-no-identity.sh` checks that no host user, host name or path leaked into the image, and
+   `build/test/qemu-efi-test.sh` boots it under QEMU/OVMF until `nfx-ucpe: READY`.
+
+The same commit gives the same `BOOTX64.EFI`, byte for byte (fixed timestamps through `SOURCE_DATE_EPOCH`, no
+build paths, a neutral build identity, a sorted cpio). A clean build takes about 12 minutes on 16 cores, and about 5 with a warm ccache.
 
 ## Layout
 
 ```
-buildroot/                         BR2_EXTERNAL tree (in this repo)
-  external.desc, external.mk, Config.in
-  configs/nfx250_defconfig         the one supported configuration
-  board/nfx250/
-    linux.config                   = build/kernel/nfx-6.12.config (single source, symlink or copy at build)
-    rootfs-overlay/                = rootfs/ (init, inittab, opt/bcm/*.soc|sh, opt/vm)
-    post-image.sh                  embed initramfs + builtin cmdline -> BOOTX64.EFI, run the QEMU smoke test
-  package/
-    openbcm/                       OpenBCM at the pinned commit + patches/ + Make.local (Greyhound only)
-build/buildroot.sh                 fetch pinned Buildroot release, make nfx250_defconfig, make
+build/
+  build.sh                          entry point; dev options as environment variables (see README)
+  buildroot.sh                      fetch and verify Buildroot, run it with the external tree
+  versions.env                      pinned versions and checksums of every source
+  keys/                             public keys used to check upstream signatures
+  buildroot-ext/                    BR2_EXTERNAL tree
+    configs/nfx250_defconfig        the one supported configuration
+    board/nfx250/linux.config       kernel configuration
+    board/nfx250/busybox.config     BusyBox configuration
+    board/nfx250/patches/           kernel patches (ixgbe S-tag uplinks, ixgbevf link-local option, …)
+    package/openbcm/                OpenBCM at a pinned commit, Greyhound only, with its patches and LED program
+    package/seabios/                SeaBIOS for BIOS-booting guests
+  image/                            assemble the root, the initramfs and BOOTX64.EFI
+  qemu/                             QEMU option ROMs
+  test/                             build checks and QEMU tests
+  vmm/                              cloud-hypervisor build, kept outside the image (see vmm-decision.md)
+rootfs/                             the underlay's own files (overlay)
 ```
 
 ## Configuration choices
 
 | Area | Choice | Why |
 |---|---|---|
-| C library | musl | small static binaries |
-| init / shell | BusyBox, static, our `inittab` | as today, nothing else |
-| kernel | our `nfx-6.12.config`, built by Buildroot | one kernel config for both paths |
-| rootfs | cpio, **xz** (or zstd) compressed, embedded in the kernel | smaller than gzip; RAM-only root |
-| VMM | QEMU 10.2.0, KVM only (T100: owner kept QEMU) | size budget, R37, R40 |
-| VF setup | minimal `ip` from iproute2 (only `ip link set … vf …` is missing from BusyBox) | needed for T31 |
-| OpenBCM | Greyhound-only `bcm.user` + BDE modules | largest component today |
-| dev extras | dropbear, flashrom only with `NFX_DEV=1` | not in release (R20) |
-| removed | IPv6 (T28), unused drivers/filesystems (T61) | lightness, no traffic on customer ports |
+| C library | musl | small binaries |
+| init / shell | BusyBox, static, own `inittab` | nothing else needed |
+| kernel | 6.12 LTS, own config, CPU microcode built in | only the drivers the box needs ([hardening.md](hardening.md) R25) |
+| root | xz squashfs inside a small initramfs, embedded in the kernel | smallest; read-only root in RAM (R23) |
+| VMM | QEMU, KVM only, seccomp | guest `ethtool` speed and link state on transparent ports ([vmm-decision.md](vmm-decision.md)) |
+| VF setup | `ip` and `tc` from iproute2 | BusyBox `ip` cannot set VF options |
+| switch | OpenBCM `bcm.user` for the BCM56063 (Greyhound) only, plus its BDE modules | the largest component; trimmed to one chip family |
+| dev extras | dropbear only in dev images (`NFX_DEV_SSH_PUBKEY`) | release images have no network service (R20) |
+| left out | IPv6, unused drivers and filesystems, package manager, interpreters | size and attack surface |
 
-## Order of work
-
-1. T100 decided the VMM: QEMU stays (2026-12-31).
-2. External tree with BusyBox + kernel + overlay only; QEMU smoke test passes (`nfx-ucpe: READY`).
-3. Add the OpenBCM package; switch comes up on the box.
-4. Add the VMM; the guest boots on the box.
-5. Remove `build/qemu/package-qemu.sh` and the host-busybox path from `build/image/build-initramfs.sh`.
-6. Record sizes in `docs/image-size.md`.
+Sizes and their history: [image-size.md](image-size.md).

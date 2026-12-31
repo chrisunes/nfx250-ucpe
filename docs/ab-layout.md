@@ -1,16 +1,20 @@
-# A/B disk layout (design, T80)
+# A/B disk layout, upgrades and rollback
 
-Status: **design accepted (T80).** The boot selection is proven (T81): `rootfs/opt/install/efiboot.sh`
-writes the variables, `build/test/qemu-efiboot-test.sh` checks it under OVMF, and the same sequence passed on the
-lab unit's Insyde firmware. T82 changes the installer. Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and
-rollback), R35 (owner-signed images), R23 (read-only running root).
+Status: **implemented.** The installer writes this layout (`install-disk.sh`), the upgrader writes the inactive
+slot (`upgrade.sh`), and the health check confirms or rolls back (`slot.sh`). All of it passes in QEMU
+(`build/test/qemu-{efiboot,install,health,upgrade}-test.sh`). On the NFX250 the layout is installed on the SSD and
+boots (T74); the boot variable sequence passed on its firmware with the slots on a USB stick (T81). With the
+slots on the SSD the firmware drops the slot entries from `BootOrder` (see
+[Boot selection](#boot-selection-without-an-extra-bootloader)); a full trial boot there is still to be checked
+(T121). Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and rollback), R35
+(signed images, optional), R23 (read-only running root).
 
 ## What a slot is
 
-The underlay is one EFI binary: kernel, initramfs and command line in one file (`BOOTX64.EFI`, 36 MB today,
-"tens of MB" after T10). A slot therefore needs no root filesystem of its own: it is **a small FAT32 partition
-that the firmware boots directly**, holding that one file and its metadata. The running system lives in RAM
-(squashfs from the initramfs), so a slot is only read while the firmware loads it. "The running slot is
+The underlay is one EFI binary: kernel, initramfs and command line in one file (`BOOTX64.EFI`, about 23 MB). A
+slot therefore needs no root filesystem of its own: it is **a small FAT32 partition that the firmware boots
+directly**, holding that one file and its metadata. The running system lives in RAM (a read-only root from
+the initramfs), so a slot is only read while the firmware loads it. "The running slot is
 read-only" (R32) is therefore enforced by never mounting it: the underlay mounts only the *inactive* slot, and
 only while an upgrade writes it.
 
@@ -22,17 +26,14 @@ only while an upgrade writes it.
 | 2 | `NFXA` | EFI system, FAT32 | 128 MiB | slot A: `EFI/nfx/nfx.efi`, `version`, `sha256` | installer; upgrader when A is inactive |
 | 3 | `NFXB` | EFI system, FAT32 | 128 MiB | slot B: same files | installer; upgrader when B is inactive |
 | 4 | `NFXCFG` | Linux, ext2 | 64 MiB | `/cfg`: admin password hash, `vm.conf`, `ports.map`, `slot.state`, guest choice/URL | underlay at run time |
-| 5 | `NFXVM` | Linux, ext2 | rest (≈ 92 GiB on the lab unit) | `/vm`: guest disks and installer ISOs | underlay at run time |
+| 5 | `NFXVM` | Linux, ext2 | rest (≈ 93 GiB on a 100 GB SSD) | `/vm`: guest disks and installer ISOs | underlay at run time |
 
-128 MiB per slot is 3.5 × today's image and leaves room for T10's image and a second kernel if ever needed.
-Total fixed part: ≈ 450 MiB of a 93 GiB disk. Config and VM storage are never touched by a slot switch (R32).
+128 MiB per slot is more than 5 × today's image, room enough for growth (the upgrader refuses images over
+120 MiB). Total fixed part: ≈ 450 MiB. Config and VM storage are never touched by a slot switch (R32).
 
-### Relation to T70
-
-T70's layout (`NFXESP` 1 GiB, `NFXCFG`, `NFXVM`) has no room for slots. Nothing has been installed with it
-yet (T74 is still open), so **T82 replaces the T70 layout instead of migrating it**: the owner should run T74
-only after T82, or accept reinstalling then. `init`'s rule stays as it is: an internal `NFXCFG`/`NFXVM` is used
-only when an NFX partition of ours (now `NFXESP`, `NFXA` or `NFXB`) is on the same disk.
+`init` uses an internal `NFXCFG`/`NFXVM` only when an NFX partition of ours (`NFXESP`, `NFXA` or `NFXB`) is on
+the same disk, so a disk with other contents is never mounted. (An earlier single-slot layout with a 1 GiB
+`NFXESP` was never installed on a box; this layout replaced it.)
 
 ## Boot selection without an extra bootloader
 
@@ -47,20 +48,25 @@ The firmware already has everything needed:
   kept across resets**, so a failed upgrade cannot leave the box without a bootable slot (R34).
 - **Confirming** rewrites `BootOrder` with the new slot first and copies its image to `NFXESP`.
 
-Proven on the Insyde firmware (T81): `BootNext` is honoured for one boot and deleted; `BootOrder` written from Linux
-is kept; entries added from Linux survive the firmware's own boot-device enumeration; a TCO watchdog reset during
-the trial boot (feeder killed, reset about 60 s later) lands in the `BootOrder` slot. Still open: Secure Boot
-acceptance of owner-signed slot images (T72, T90–T92). The fallback (systemd-boot with boot-counting file names)
-is not needed.
+Checked on the NFX250's Insyde firmware with the slots on a USB stick (T81): `BootNext` is honoured for one
+boot and deleted; `BootOrder` written from Linux is kept; entries added from Linux survive the firmware's own
+boot-device enumeration; a TCO watchdog reset during the trial boot (feeder killed, reset about 60 s later)
+lands in the `BootOrder` slot.
 
-Writing UEFI variables is new for this project (today efivarfs is only read). It is limited to `BootOrder`,
-`BootNext` and the project's own `Boot####` entries, done by one small script, and only in the upgrade and
-confirm steps.
+**With the slots on the internal SSD (T74)** the entries survive, but once the set of boot devices changed
+(the stick removed) the firmware rebuilt `BootOrder` from its own entries (the SSD's default path, PXE, and
+the stick while it is plugged in) and left "NFX A/B" out. The box then boots `NFXESP`'s copy, which is the
+known-good image, so normal boots and rollback still land on the good slot. Whether `BootNext` still starts
+the trial slot in that state is open (T121); if it does not, the trial boot has to go through `NFXESP` or
+re-add the entries at each boot.
+
+UEFI variables are written by one small script (`efiboot.sh`), limited to `BootOrder`, `BootNext` and the
+project's own `Boot####` entries, and only by the installer and the upgrade and confirm steps.
 
 ## Upgrade, health check, rollback (R33, R34)
 
-1. **Stage** (Admin → Upgrade underlay, R36): fetch or read the image; verify the owner's signature (R35;
-   T90–T92) *before* anything is written; mount the inactive slot; write `nfx.efi.new`, `fsync`, rename to
+1. **Stage** (Admin → `u`, R36): fetch or read the image; check its sha256 (and, if signed images are
+   added, the signature, R35, T90/T93) *before* anything is written; mount the inactive slot; write `nfx.efi.new`, `fsync`, rename to
    `nfx.efi`; write `version` and `sha256`; unmount. The running slot and `NFXESP` are not touched.
 2. **Arm**: `slot.state` in `/cfg` records `good=A trying=B since=<time>`; set `BootNext` = slot B; reboot.
 3. **Health check** in the new slot (`rootfs/opt/install/slot.sh boot`, started by `init`; T92): switch up, 14 VFs ready,
@@ -78,10 +84,11 @@ bring up a guest is never rebooted into the other slot.
 
 ## Status view (R36, P7)
 
-`Admin → Upgrade underlay` shows both slots with version, image sha256 and state (`running`, `good`,
-`trying`, `failed`), the slot that boots next, and the last upgrade's result.
+Admin → `v` (and `install-disk.sh slots`) shows both slots with version, image sha256 and state (`running`,
+`good`, `trying`, `failed`) and the slot that boots next; the main menu shows the last upgrade's result.
 
 ## Not covered here
 
-Signing and verification (T90–T92), fetching images over the network (needs a decision on how a release
-image reaches the network at all, like T40), and the guest's own upgrades (the guest OS does those itself).
+Signing and verification (optional, T90/T93) and the guest's own upgrades (the guest OS does those itself).
+An image given as a URL is fetched over the mgmt port with a DHCP address held only for the download, as for
+guest images (T40). There is no update server: the person upgrading supplies the image and its sha256.

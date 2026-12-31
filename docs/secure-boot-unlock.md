@@ -1,9 +1,10 @@
-# Booting your own OS on the Juniper NFX250 / MX150
+# Booting your own OS on the Juniper NFX250
 
-Reversibly disabling UEFI Secure Boot enforcement on a decommissioned **Juniper NFX250**
-(ex-AT&T FlexWare "U-series" hardware) so it can boot a stock OS such as **VyOS**, Debian,
-or any other distribution on bare metal — **without an external programmer** and **without
-modifying the proprietary BIOS code region**.
+The NFX250's firmware enforces Secure Boot with the vendor's keys, so it boots only the vendor's OS. This page
+describes how to turn that enforcement off, reversibly, so the box boots this project's underlay or any other
+OS (VyOS, Debian, …) on bare metal: **without an external programmer** and **without modifying the BIOS code
+region**. It was done on an NFX250-ATT-LS1 (ex-AT&T FlexWare hardware); other NFX250 variants likely work the
+same way, but check each step.
 
 The whole unlock comes down to flipping **one firmware variable** in the writable NVRAM
 region. Everything is reversible from the firmware's own menu.
@@ -12,14 +13,14 @@ region. Everything is reversible from the firmware's own menu.
 
 ## ⚠️ Disclaimer
 
-- This documents work done on **my own hardware** (a decommissioned unit I own), for
-  **educational and interoperability purposes**.
+- This documents work done on a decommissioned unit owned by the person doing it, for
+  **educational and interoperability purposes**. Do it only on hardware you own.
 - **Not affiliated with, endorsed by, or supported by Juniper Networks or AT&T.** "NFX250",
   "MX150", "Junos" and "FlexWare" are used only to factually identify the hardware.
 - **No warranty.** Writing to a flash chip can brick a device. You do this at your own risk.
 - This repo contains **none of Juniper's or Insyde's firmware, code, modules, keys or
-  certificates**, and no BIOS dumps. It only describes *my own process and findings* and
-  names publicly observable UEFI variables. Do not add vendor binaries to it.
+  certificates**, and no BIOS dumps. It   names publicly observable UEFI variables. It describes the process and the findings only. Do not add vendor
+  binaries to it.
 - Check your local law. In the EEA, reverse engineering for interoperability is relatively
   protected, but anti-circumvention rules can apply — doing this on your own device is very
   different from distributing anything that targets someone else's.
@@ -66,7 +67,7 @@ All open source / standard:
 - `setpci` (pciutils) — read the BIOS control register.
 - [UEFITool / UEFIExtract](https://github.com/LongSoft/UEFITool) — inspect the NVRAM variable
   store and locate variables (understands Insyde `$VSS`).
-- A serial console (115200/9600 on the CON port) to watch boot.
+- A serial console (9600 8N1 on the CON port) to watch boot and to use the firmware setup.
 - **Recovery backstop:** a CH341A (or similar) SPI programmer with a SOIC-8 clip. Make sure
   it drives the data lines at **3.3 V** — many CH341A boards output 5 V, which can damage a
   3.3 V W25Q128.
@@ -87,7 +88,7 @@ The low-byte enforcement bits are what matter:
 - **Verified-boot bit set** → stop. Do **not** touch the flash. (External reflash would brick it.)
 - Verified and measured both clear → the CPU does not check the BIOS against a key. Safe to proceed.
 
-On my unit the value had no enforcement bits set.
+On the lab unit the value had no enforcement bits set.
 
 ---
 
@@ -110,7 +111,7 @@ setpci -s 00:1f.0 DC.B    # BIOS_CNTL
 ```
 
 - bit 0 = BIOSWE, bit 1 = BLE, bit 5 = SMM_BWP.
-- After disabling BIOS Lock I read **`0x00`** → BLE and SMM_BWP both clear.
+- After disabling BIOS Lock the lab unit read **`0x00`**: BLE and SMM_BWP both clear.
 
 The BIOS **code** region is still protected by the SPI Protected Ranges (PR0–PR4) and
 `FLOCKDN`, which cannot be cleared from the OS. That's fine — we never touch the code region.
@@ -144,7 +145,7 @@ Open the dump in UEFITool/UEFIExtract. The variable store is Insyde **`$VSS`** (
 variables), with a factory reserve store alongside it.
 
 Among the Secure Boot variables you'll find a vendor-specific one that **gates enforcement**
-(on my unit named **`SecureBootEnforce`**). Distinguish a real *control* from a read-only
+(on the lab unit named **`SecureBootEnforce`**). Distinguish a real *control* from a read-only
 *status mirror*:
 
 - The standard `SecureBoot` and `SetupMode` variables are **read-only status** the firmware
@@ -161,8 +162,8 @@ Among the Secure Boot variables you'll find a vendor-specific one that **gates e
 
 ## Step 6 — Flip the switch
 
-Locate the variable's data byte and its 4 KB sector (offsets are **build-specific** — find
-yours, don't copy mine). Change the enforcement value to **0**. This is a pure `1→0` bit
+Locate the variable's data byte and its 4 KB sector (offsets are **build-specific**: find
+them in your own dump, never copy someone else's). Change the enforcement value to **0**. This is a pure `1→0` bit
 change, so `flashrom` programs it **without erasing** the sector — confirm that in a verbose
 dry run, because an erase would open a brief all-`0xFF` window that a power loss could corrupt.
 
@@ -194,10 +195,11 @@ enforced`** and boots it.
 
 ## Step 8 — Boot your OS
 
-- Boot a **VyOS** live USB to validate hardware (all 4 cores / 8 threads came up cleanly here).
-- `install image` to the SSD to make it permanent, or add a UEFI boot entry with `efibootmgr`.
+- To use this project: write `BOOTX64.EFI` to a USB stick and boot it (see the [README](../README.md#getting-started)).
+- To check the hardware first, a **VyOS** live USB works too (all 4 cores / 8 threads come up). Without the
+  switch programmed it sees only the two internal 10G links, not the front ports.
 
-Prove the hardware identity for posterity:
+To check the hardware identity:
 
 ```sh
 show hardware dmi             # VyOS: system / baseboard / BIOS (CBDE_SFP...)
@@ -237,5 +239,5 @@ per front port. See the [README](../README.md), [hardware-notes.md](hardware-not
 
 ## Credits
 
-Process, flashrom build, NVRAM analysis and firmware tracing done in agentic sessions with
-Claude Code. Built on open-source tools: flashrom, UEFITool, pciutils, VyOS.
+Process, flashrom build, NVRAM analysis and firmware tracing were done in agentic sessions with Claude Code,
+with a person at the console. Built on open-source tools: flashrom, UEFITool, pciutils, VyOS.

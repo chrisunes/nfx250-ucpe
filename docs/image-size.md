@@ -1,9 +1,19 @@
 # Image size
 
-The underlay must stay as light as possible (see `CLAUDE.md`). This file is the baseline and the budget.
-Any task that changes the image size updates the tables below.
+The underlay must stay as light as possible (see `CLAUDE.md`): `BOOTX64.EFI` well under 512 MB, ideally under
+100 MB. Today it is about 23 MB. Any task that changes the image size updates the tables below.
 
-## Baseline (T05, from the T03 build, dev variant)
+## Now
+
+| Item | Size | Notes |
+|---|---:|---|
+| **`BOOTX64.EFI`** | **22.8 MB** release, 22.9 MB dev | kernel + CPU microcode + initramfs + command line, one file |
+| root (xz squashfs, inside the initramfs) | ≈ 14 MB | unpacked only as far as files are read; RAM holds the compressed root |
+| `bcm.user` (OpenBCM, Greyhound only, static musl) | 38.8 MB raw | the largest component |
+| VMM (QEMU 10.2.0, KVM only, with its libraries and firmware) | 31.8 MB raw, 5.0 MB in the xz root | kept (T100) |
+| `ip` + `tc`, flashrom, BusyBox, musl `libc.so` | ≈ 3.5 MB raw together | |
+
+## Baseline (T05, the first build, before any trimming; dev variant)
 
 `BOOTX64.EFI` = kernel + gzip initramfs + builtin command line.
 
@@ -22,16 +32,15 @@ Any task that changes the image size updates the tables below.
 | **kernel alone** (EFI minus initramfs) | ≈ 12 200 000 | | | defconfig base, gzip, many unused drivers |
 | **`BOOTX64.EFI` (dev)** | 65 590 784 | | | release variant: 64 792 064 |
 
-## Budget
+## Where the size went (from 65 MB to 23 MB)
 
-| Item | Now | Target | How (task) |
-|---|---:|---:|---|
-| `bcm.user` | 39.9 MB raw, 9.7 MB gzip (Greyhound profile, default since T09) | < 40 MB raw | done (T08, T09); `-ffunction-sections`/`--gc-sections` not tried yet |
-| VMM incl. libraries | 31.8 MB raw, 5.0 MB in the xz root (Buildroot QEMU 10.2.0, musl, KVM only, T10; was 62 MB) | kept | T100: owner kept QEMU; a static cloud-hypervisor (6.7 MB raw, 2.7 MB xz) would save about 2 MB but lacks R40's NIC features |
-| kernel | ≈ 12 MB | < 6 MB | drop unused drivers/filesystems/protocols (T61); IPv6 already gone (T28) |
-| flashrom | 2 MB | 0 in release | dev/unlock image only |
-| compression | root xz (squashfs, T11), kernel gzip | xz or zstd | kernel compression (T10) |
-| **`BOOTX64.EFI` release** | **42.7 MB** (was 65 MB before T09) | **< 20 MB** | all of the above |
+| Item | How (task) |
+|---|---|
+| `bcm.user` | Greyhound-only build (174 → 39.9 MB raw, T08, T09), then musl (38.8 MB, T110). `--gc-sections` not tried yet. |
+| VMM | Buildroot QEMU against musl, KVM only (62 → 31.8 MB raw, T10). A static cloud-hypervisor would save about 2 MB more but lacks what transparent ports need (T100). |
+| kernel | unused drivers, filesystems and protocols off (T28, T61, T114) |
+| root | read-only xz squashfs instead of a gzip cpio (T11) |
+| userland | one musl for everything, trimmed BusyBox (T110, T116) |
 
 ## History
 
@@ -48,6 +57,6 @@ Any task that changes the image size updates the tables below.
 | T116 | dev 22 909 952 (−319 488); release 22 778 880 (was 23 094 272) | dev —; release 14 565 021 | busybox 402 → 308 applets (1 152 840 → 898 888 bytes): no package managers, servers, unused network clients, runit, UBI/NAND, console font/keymap tools; QEMU's `libz` is a link to `/lib` |
 | T66 | dev 22 914 048 (+4 096) | — | `fled.sh` (front SYS/ALM/MST LEDs, 31 lines of shell) and its calls |
 | T115 | dev 22 942 720 (+28 672) | — | CPU microcode `intel-ucode/06-56-03` (28 672 bytes) built into the kernel |
-| T118 | dev 22 946 816 (+4 096) | — | `pled.sh` (port LED views for the mode button) and the LED program's views |
+| T118 | dev 22 946 816 (+4 096) | — | `pled.sh` (port LED views) and the LED program's views |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

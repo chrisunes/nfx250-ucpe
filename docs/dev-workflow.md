@@ -18,8 +18,9 @@ test LAN ───────────────── NFX250 mgmt port (d
 - A **loop cable** between two front ports of different uplinks (for example ge-0/0/2 ↔ ge-0/0/3) lets you
   test the whole datapath without other equipment: traffic leaves one guest NIC, crosses the switch twice
   and comes back on another.
-- The **internal SSD holds the vendor OS** and is never written. The underlay runs from RAM and boots from a
-  USB stick; removing the stick and setting the vendor boot order back restores the box.
+- Until you install on it, the **internal SSD holds the vendor OS** and is never written: the underlay runs
+  from RAM and boots from a USB stick, and removing the stick restores the box. After an install
+  ([ssd-install.md](ssd-install.md)) the SSD holds the underlay's slots, `/cfg` and `/vm`.
 
 ## Serial console bridge
 
@@ -55,18 +56,22 @@ The host key changes on every boot (the underlay keeps no state), hence the two 
 
 ## The switch shell
 
-By default the OpenBCM shell exits once the switch is programmed (`sdk-detach.sh`, T54). Boot with
-`nfx.sdk=keep` to keep it running, fed from a file and logging to another:
+Once the switch is programmed, `sdk-detach.sh` hands the chip to the hardware and the OpenBCM shell
+(`bcm.user`) stays running but idle. It reads commands from `/run/bcm/cmd.in` and writes to
+`/run/bcm/live.log`; `/opt/bcm/sdk.sh` has a locked helper for it:
 
 ```sh
-bc() { n=$(wc -l < /run/bcm/live.log); printf "$1\necho DIAG_END\n" >> /run/bcm/cmd.in; sleep 3
-       tail -n +$((n+1)) /run/bcm/live.log | sed '/DIAG_END/q' | grep -v -E 'DIAG_END|^BCM.0>'; }
-bc "ps"                  # port status
-bc "show c xe2"          # counters of one uplink
+. /opt/bcm/sdk.sh
+sdk "ps"                 # port status; the output is at the end of $W/live.log
+sdk "show c xe2"         # counters of one uplink
 ```
 
-After the SDK has exited, registers and tables can still be read without resetting the chip: run `bcm.user`
-in a directory that holds only `config.bcm` (no `rc.soc`; the "ERROR loading rc script" line is harmless):
+The underlay itself uses it only for SFP+ speed changes and the port LEDs. Boot options: `nfx.sdk=exit` ends
+the SDK after programming (frees ~32 MB; an SFP+ module swap then needs a reboot), `nfx.sdk=keep` leaves the
+SDK's own link scan in charge (debugging).
+
+With the SDK ended, registers and tables can still be read without resetting the chip: run `bcm.user` in a
+directory that holds only `config.bcm` (no `rc.soc`; the "ERROR loading rc script" line is harmless):
 
 ```sh
 mkdir -p /run/bcm2; cp /opt/bcm/config.bcm /run/bcm2/; cd /run/bcm2
@@ -92,6 +97,9 @@ the guest console and prints what came back, for scripted checks. Passwords are 
 If a new image does not come up, take the stick to another machine and copy `BOOTX64.PREV` back over
 `BOOTX64.EFI`. Keep one image known to boot (for example `BOOTX64.OLD`) that is never overwritten.
 
+On a box installed on the SSD, use the upgrader instead (Admin → `u`, [ssd-install.md](ssd-install.md)): it
+writes the inactive slot and rolls back by itself.
+
 ## Safe and unsafe actions
 
 Free to do (lab box, RAM-only underlay):
@@ -105,7 +113,7 @@ Ask the owner first:
 - reboot, power-cycle, kexec;
 - write the stick's boot image;
 - write the SPI flash or any UEFI variable (see [secure-boot-unlock.md](secure-boot-unlock.md));
-- anything on the internal SSD (normally: never);
+- anything on the internal SSD: the install, and writes to its slots, `/cfg` or `/vm`;
 - traffic onto, or settings of, a port that carries a real line;
 - anything that needs a password: the person types it on the console.
 

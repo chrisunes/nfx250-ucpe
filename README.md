@@ -1,203 +1,263 @@
-# nfx250-ucpe — an open uCPE underlay for the Juniper NFX250
+# nfx250-ucpe: an open uCPE underlay for the Juniper NFX250
 
-Turn a decommissioned **Juniper NFX250** (also sold as the MX150 / ex-AT&T FlexWare box) into a vendor-neutral
-uCPE: a small Linux underlay programs the on-board Broadcom switch so that **every front port becomes its own
-NIC**, and runs the router OS of your choice (VyOS, OPNsense, pfSense, RouterOS, …) as a VM.
+This project turns a decommissioned **Juniper NFX250** into a vendor-neutral uCPE. The NFX250 is a box with an
+Intel Pentium D1517 (Broadwell-DE, 4 cores / 8 threads) and 14 front ports behind a Broadcom switch; it was
+developed on an NFX250-ATT-LS1. A small Linux underlay programs that switch so that **every front port
+becomes its own NIC**. It then runs the router OS of your choice as a VM: VyOS, OPNsense and RouterOS CHR
+have been tested.
 
 Not affiliated with Juniper Networks or AT&T. No vendor firmware, code, keys or images are included or needed.
 
-> **Written with an AI coding agent.** Most of the code, scripts and docs here were written by Claude
-> (Anthropic) via Claude Code, working task by task under [CLAUDE.md](CLAUDE.md) and tested on one lab unit.
-> A person decided what to build and did the steps that need hands or credentials. Agents can be wrong in
-> ways that look right: read a script before you run it on your box, above all anything that writes flash,
-> firmware variables or disks. No warranty (see [LICENSE](LICENSE)).
+> **Written with an AI coding agent.** Most of the code, scripts and docs were written by Claude (Anthropic)
+> through Claude Code, one task at a time under [CLAUDE.md](CLAUDE.md), and tested on one lab unit. A person
+> decided what to build and did the steps that need hands or credentials. Agents can be wrong in ways that
+> look right. Read a script before you run it on your box, above all anything that writes disks, firmware
+> variables or flash. No warranty (see [LICENSE](LICENSE)).
 
-## Status
+## What you get
 
-Working on one lab unit today (USB stick boot; details and evidence in [docs/TASKS.md](docs/TASKS.md)):
+- **14 front ports as 14 guest NICs.** The guest sees them in front-panel order: `eth0`..`eth13` =
+  `ge-0/0/0`..`xe-0/0/13`. `eth14` is the management port.
+  - `ge-0/0/0`..`9` are copper. `ge-0/0/10`/`11` are 1G SFP.
+  - `xe-0/0/12`/`13` are SFP+: 10G or 1G, following the module in the cage. A module swap takes effect within
+    seconds, without a reboot.
+  - All ports pass traffic at line rate, including jumbo frames (9000), VLANs and QinQ from the guest. The
+    guest NIC goes down when the cable is pulled, as on a real NIC.
+- **Two datapaths, chosen per port.**
+  - **VF** (default): an SR-IOV virtual function of the on-board X552 NIC, passed to the guest. It costs no
+    host CPU per frame.
+  - **transparent**: a virtio NIC whose frames the host moves. It passes LACP, LLDP, STP and 802.1X from any
+    guest, at the cost of host CPU (see [Known limitations](#known-limitations)).
+- **A tiny, read-only underlay.** The whole underlay is a single file, `BOOTX64.EFI`, of about 23 MB. It runs
+  from RAM, has no network address of its own in normal operation, and is reproducible: the same commit builds
+  the same file, byte for byte.
+- **A serial console menu.** It has a guided first-boot setup and a password-protected Admin menu. There is no
+  default password.
+- **Safe upgrades.** Two image slots (A/B) on the internal SSD, a one-shot trial boot, a health check, and
+  rollback.
+- **Front-panel LEDs that mean something.**
+  - On copper ports the left LED shows speed: steady = 1000 Mb/s, blinking = 100 Mb/s, off = 10 Mb/s or no
+    link. The right LED shows activity. On SFP and SFP+ ports, left = link and right = activity.
+  - The SYS, ALM and MST lamps show the state of the underlay and of the guest.
+- **Optics data for the guest.** The menu shows SFP identity and live DOM (temperature, bias, Tx/Rx power). An
+  optional read-only feed gives the same data to the guest (`guest/nfx-ports`).
 
-- **Boot.** Native UEFI boot of our own image from USB, after the reversible Secure Boot unlock in
-  [docs/secure-boot-unlock.md](docs/secure-boot-unlock.md). The image is one file, `BOOTX64.EFI`:
-  - kernel 6.12 with the CPU microcode built in;
-  - a read-only xz root;
-  - everything built by Buildroot (LTS, musl) from verified sources, reproducibly: the same commit gives
-    the same `BOOTX64.EFI`, byte for byte (T117).
+## How it works
 
-  It is about 23 MB, dev and release builds alike (T10 took it from 36.7 to 25.5 MB, later tasks trimmed
-  it further, see [docs/image-size.md](docs/image-size.md)).
-- **Switch.** OpenBCM programs the BCM56063 at boot, hands the chip to the hardware and then stays idle; it
-  is used again only to change an SFP+ port's speed (`nfx.sdk=exit` ends it instead).
-  Each front port has its own S-tag on the two 10G-KR uplinks to the X552 NICs.
-- **14 front ports**:
-  - `ge-0/0/0`..`9`: copper;
-  - `ge-0/0/10`/`11`: 1G SFP;
-  - `xe-0/0/12`/`13`: SFP+, 10G or 1G by the module in the cage. Swapping in a module of the other kind
-    switches the port within a few seconds, with no reboot (T106).
+```
+front ports (14) ──► BCM56063 switch ── one S-tag per port ──► 2× 10G-KR ──► X552 NICs (host)
+                                                                    │
+                        underlay: programs the switch, runs KVM ────┤ per port: one VF, or a transparent
+                                                                    │ virtio NIC moved by the host
+                                                                    ▼
+                                  guest router OS: eth0..eth13 = front ports, eth14 = mgmt
+```
 
-  All of them link and pass traffic. The menu's port view shows link and speed, plus the SFP identity and
-  live DOM (temperature, bias, Tx/Rx power).
-- **Guest NICs.** A VyOS guest under KVM gets 15 NICs, in this order: `eth0`..`eth13` are the front ports
-  `ge-0/0/0`..`xe-0/0/13`, and `eth14` is mgmt (virtio, bridged with the box's mgmt port). The guest is
-  managed over the mgmt LAN with an address of its own.
-- **Per-port datapath** (R40, Admin → `p`, from the next boot). Each port is one of two kinds:
-  - **VF** (the default): an X552 SR-IOV VF passed whole to the guest. Line rate, no host CPU, and the
-    host keeps no interface for the port.
-  - **transparent**: a virtio NIC whose frames the host moves with `tc`, so LACP, LLDP and STP pass (see
-    below).
+**The switch.** At boot, OpenBCM programs the BCM56063 so that each front port gets its own outer VLAN tag
+(S-tag) on the two internal 10G links to the X552. The chip is then left to the hardware. The SDK stays idle,
+and is used again only to change an SFP+ port's speed, or to set the port LEDs. Each X552 VF matches one S-tag,
+so each VF is one front port.
 
-  On both kinds the guest NIC follows the cable, and jumbo 9000, C-tags, guest VLAN sub-interfaces and guest
-  QinQ pass. Guest QinQ means two tags from the guest, three in the switch. On transparent ports `ethtool`
-  in the guest shows the port's speed and duplex. An optional read-only feed gives the guest the SFP data
-  (`guest/nfx-ports`, `ethtool -m` style).
-- **How the underlay uses mgmt.** The underlay itself has no address on mgmt in normal operation. Fetching a
-  guest image by URL (or an underlay upgrade) takes a DHCP address for that download only. The address is
-  dropped right after the download and again once the guest is up, so mgmt belongs to the guest. Dev images
-  may add a fixed address for key-only SSH.
-- **Console.** Serial console menu with a guided first-boot setup and a password-gated Admin menu (no default
-  password). Release images keep the console quiet and listen on no network port.
-- **Front LEDs.**
-  - Port LEDs show link and activity on copper, SFP and SFP+ ports, with no SDK running. `pled.sh 1-3` switches
-    them to a speed (SPD), duplex (DX) or transparent-port (EN) view, the lamp saying which; they go back
-    to link/activity after 60 s. The front mode button does nothing yet (T120, optional).
-  - SYS blinks while booting and goes steady once the switch and ports are up.
-  - ALM is red on a failed switch, port or VM start, and amber while no guest runs.
-  - MST is green while the guest runs, and blinks while its installer is attached.
-- **A/B underlay updates**, tested in QEMU and on the box's firmware variables:
-  - two read-only image slots on the internal disk, with config and VM storage (T80, T82);
-  - one-shot trial boots through UEFI `BootNext` (T81);
-  - an upgrader that writes only the inactive slot (T91);
-  - a health check that confirms the new slot or rolls back (T92);
-  - Admin `u`/`v` (T94).
+**One file is the whole underlay.** `BOOTX64.EFI` is an EFI executable that the firmware starts directly,
+without a boot loader. It holds:
 
-  Images are checked by sha256 only so far.
-- **SSD install.** Installing to the internal SSD ([docs/ssd-install.md](docs/ssd-install.md)) runs on the box
-  (T74): it boots from the SSD alone, and the USB stick still boots as recovery from the firmware boot menu. The
-  firmware drops the A/B boot entries from its boot order, so the SSD boots its fallback copy for now (T121).
-- **Other guests.** OPNsense and RouterOS CHR also boot with all 14 VFs (T45).
+- the Linux kernel (6.12 LTS, with the CPU microcode built in);
+- a read-only root filesystem built by Buildroot (musl, BusyBox), with QEMU/KVM, the OpenBCM switch program
+  and the shell scripts in `rootfs/opt`;
+- the kernel command line.
 
-Open (see [docs/TASKS.md](docs/TASKS.md)):
-- optional, not needed for a lab box: signed images, i.e. Secure Boot signing and refusing unsigned upgrades
-  (T90, T93); until then upgrades are checked by sha256;
-- owner Secure Boot keys on the unit (T95, done by the owner);
-- hardening status: [docs/hardening.md](docs/hardening.md).
+Nothing is loaded from disk after boot. Upgrading the underlay means replacing this file; going back means
+booting the previous one.
+
+**What lives outside the file** survives upgrades:
+
+| Where | What |
+|---|---|
+| `/cfg` | settings: admin password hash, VM hardware, per-port datapath, guest image URL, A/B slot state |
+| `/vm` | guest disks and ISOs (e.g. `/vm/vyos/vyos.qcow2`) |
+
+On a USB stick these are directories on the stick. Once installed on the SSD, they are partitions of their own.
+
+**Disk layout after installing on the SSD:**
+
+| Partition | Size | Holds |
+|---|---|---|
+| `NFXESP` | 128 MiB | `EFI/BOOT/BOOTX64.EFI`: a copy of the known-good slot. This is what the firmware boots by default. |
+| `NFXA` / `NFXB` | 128 MiB each | slot A and slot B: one underlay image each, with its version and sha256 |
+| `NFXCFG` | 64 MiB | `/cfg` |
+| `NFXVM` | the rest | `/vm` |
+
+**Upgrades** (Admin → `u`). You give a URL or a file, plus its sha256. The underlay has no update server and
+never looks for updates by itself.
+
+1. The image is fetched and checked: the sha256 must match, and it must be an EFI file.
+2. It is written to the slot that is *not* running. The running slot and `NFXESP` are not touched.
+3. The box boots the new slot once, through UEFI `BootNext`.
+4. Within 10 minutes the health check must see the switch, all VFs, and the guest's `login:` prompt.
+   - If it passes, the new slot becomes the good one and is copied to `NFXESP`.
+   - If it fails or the box hangs, the slot is marked failed and the box reboots into the old image.
+
+See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-install.md).
+
+## Requirements
+
+- A Juniper NFX250 with access to its firmware setup.
+- A USB serial console cable (9600 8N1).
+- A USB stick: FAT32, GPT. 4 GB is enough for the underlay and a VyOS guest.
+- A Linux build host (Ubuntu; WSL works) with about 30 GB free (a clean build uses 22 GB).
+- A router OS image for the guest, for example the VyOS rolling ISO.
+
+## Getting started
+
+1. **Let the box boot your own OS.** The firmware ships with Secure Boot set to vendor keys. The steps in
+   [docs/secure-boot-unlock.md](docs/secure-boot-unlock.md) change that, and can be reversed.
+2. **Build the image:**
+
+   ```sh
+   sudo apt install build-essential bc flex bison libelf-dev libssl-dev git wget cpio busybox-static \
+     meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign gpgv \
+     rsync unzip file perl python3
+   NFX_DATAPATH=vf build/build.sh      # -> ~/nfx-build/BOOTX64.EFI, then a QEMU boot test
+   ```
+
+   - All sources (and Intel's CPU microcode file) are fetched and checked against pinned checksums or
+     signatures.
+   - The first build takes a while. Later ones reuse its output.
+   - `NFX_DATAPATH=vf` is the datapath the box is tested with.
+3. **Write the stick.** Copy `BOOTX64.EFI` to the stick as `EFI/BOOT/BOOTX64.EFI`. You can also put the guest
+   ISO in `vyos/` on the stick, or let the setup download it in step 4.
+4. **First boot.** Boot from the stick and open the serial console. The first-boot setup walks you through:
+   - the admin password;
+   - the guest image, either found on the stick or fetched by URL with its sha256;
+   - an optional port discovery (plug a cable into each port);
+   - the VM hardware, and the switch and guest state;
+   - an optional install to the internal SSD.
+
+   You can put the setup off to the next boot, or run it again later from Admin.
+5. **Install the guest OS.** The VM boots its installer ISO while its disk is empty. For VyOS:
+   - Open the guest console (menu `1`; Ctrl-X returns).
+   - Log in to the live system and run `install image`.
+   - Choose **S** (serial) for the console and `/dev/vda` for the disk.
+   - Run `poweroff`; the underlay starts the installed system from then on.
+
+   The guest updates itself from inside (`add system image …`). The underlay is not involved.
+6. **Optional: install on the internal SSD** (Admin → `4`, see [docs/ssd-install.md](docs/ssd-install.md)).
+   This **erases the SSD and the vendor OS on it**, so back it up first. The stick stays usable as a recovery
+   boot.
+
+## The console menu
+
+| Key | Main menu |
+|---|---|
+| `1` | guest serial console (Ctrl-X returns) |
+| `2` | port status and optics: link, speed, SFP identity, DOM |
+| `3` | Admin (asks for the password) |
+| `4` | underlay log |
+| `q` | lock |
+
+| Key | Admin |
+|---|---|
+| `1` / `2` | start or restart / stop the VM |
+| `3` | VM hardware: vCPUs, threads per core, RAM, optics feed |
+| `4` | install to the on-board disk |
+| `5` | change the admin password |
+| `6` / `7` | reboot / power off the box |
+| `8` | recovery root shell |
+| `9` | port discovery |
+| `g` | guest image by URL |
+| `p` | port datapath: a screen to set each port, or all of them, to VF or transparent |
+| `u` / `v` | upgrade the underlay / show both slots and their state (the upgrade needs an SSD install and refuses when booted from the stick) |
+| `s` | first-boot setup again |
+
+Changes to the port datapath take effect at the next boot.
+
+**Port datapath screen** (Admin → `p`):
+
+| Key | Action |
+|---|---|
+| Up / Down (or `j` / `k`) | move |
+| Space | switch the port under the cursor between VF and transparent |
+| `t` / `v` | set every port to transparent / to VF |
+| `s` | save |
+| `q` or Esc | leave; asks first if there are unsaved changes |
+
+**Port LED views.** From a root shell, `/opt/bcm/pled.sh 1`, `2` or `3` shows the speed (SPD), duplex (DX) or
+transparent-port (EN) view, with the matching lamp lit. The LEDs go back to normal after 60 s. The front mode
+button is not used: no input for it has been found that software can read reliably.
 
 ## Known limitations
 
-- **LACP, LLDP, STP and 802.1X from the guest need a "transparent" port.** On a VF port the guest cannot
-  *send* any frame to `01:80:c2:00:00:0x` (receiving works): the NIC and the switch pass them (tested), but
-  the guest's own `ixgbevf` driver drops them on purpose. Two ways out:
-  - set the port **transparent** (Admin -> p, from the next boot; SPEC R40). The guest then gets a virtio NIC
-    for that port, at the same place in the NIC order, whose frames the host moves with `tc` (no Linux bridge).
-    Every frame passes, from any guest: an LACP bond across two such ports negotiates, LLDP sees its
-    neighbours, C-tags, QinQ and jumbo frames pass (T38). `ethtool` in the guest shows the port's speed and
-    its link follows the cable. The cost is host CPU: at 1 Gbit/s through the host in both directions, about
-    two thirds of one of the 8 host threads. **While any port is transparent, guest QinQ (an outer 0x88a8
-    tag) on the VF ports does not work**: the uplinks then also parse 0x88a8 and switch the frame by that tag.
-    Guest QinQ on the transparent ports themselves, and on VF ports while no port is transparent, works;
-  - or run a guest kernel whose `ixgbevf` carries
-    [build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch](build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch)
-    and boot it with `ixgbevf.allow_link_local=1`. This means patching the router OS's kernel, on every
-    update, unless the change is accepted upstream.
+- **LACP, LLDP, STP and 802.1X from the guest need a transparent port.** On a VF port the guest can receive
+  these frames (destination `01:80:c2:00:00:0x`) but cannot send them. The NIC and the switch pass them; the
+  guest's `ixgbevf` driver drops them on purpose. Two ways around this:
+  - Set the port to **transparent**. Every frame then passes from any guest: an LACP bond across two such ports
+    negotiates, and LLDP sees its neighbours. The cost is host CPU: 1 Gbit/s in both directions takes about two
+    thirds of one of the 8 host threads.
+  - Or run a guest kernel whose `ixgbevf` has
+    [this patch](build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch), booted
+    with `ixgbevf.allow_link_local=1`. That means patching the router OS's kernel on every update.
+- **While any port is transparent, guest QinQ (an outer 0x88a8 tag) on the VF ports does not work.** The
+  uplinks then also parse 0x88a8 and switch the frame by that tag. QinQ works on transparent ports, and on VF
+  ports while no port is transparent.
+- **Keep the MAC address the underlay gives each VF.** The switch maps a VF's frames to its port by source MAC.
+  A guest that changes the MAC loses that port.
+- **Ethernet pause frames are never forwarded.** They end at the first MAC that sees them.
+- **UEFI boot order on this firmware.** The firmware rebuilds its boot order and leaves out the "NFX A/B"
+  entries, so an installed box boots the `NFXESP` copy. Rollback still works that way. Whether the trial boot
+  through `BootNext` is honoured has not been checked on the box yet.
+- **Images are checked by sha256 only.** Signed images (Secure Boot with your own keys) are designed but
+  optional, and not built yet. BusyBox `wget` does not check TLS certificates, so the sha256 you enter is what
+  you trust.
 
-  The bridge datapath (no VFs) passes STP, LLDP and 802.1X but never LACP (a Linux bridge cannot forward it).
-- **VF datapath: keep the MAC the underlay assigned.** The switch puts a VF's frames on the port's S-VLAN by
-  source MAC; a guest that changes the NIC's MAC loses that port.
-- Ethernet pause frames are never forwarded (they end in the first MAC that sees them).
+## Status
 
-```
-front ports (14) ──► BCM56063 ── S-tag per port ──► 2× 10G-KR ──► X552 (host)
-                                                        │
-                       underlay: OpenBCM + KVM ─────────┤ one VF (or transparent virtio) per port
-                                                        ▼
-                     guest router OS: eth0..eth13 = front ports, eth14 = mgmt
-```
+Developed and tested on one NFX250-ATT-LS1, booting from USB and from the internal SSD. Every step, with what
+was run and what it showed, is recorded in [docs/TASKS.md](docs/TASKS.md). The security requirements and their
+state are in [docs/hardening.md](docs/hardening.md).
 
-## Build
+Still open:
 
-On Ubuntu (WSL works):
-
-```sh
-sudo apt install build-essential bc flex bison libelf-dev libssl-dev git wget cpio busybox-static \
-  meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign gpgv
-build/build.sh                      # Buildroot builds everything -> ~/nfx-build/BOOTX64.EFI, then a QEMU boot test
-NFX_DATAPATH=vf build/build.sh      # boot into the per-port VF datapath (the mode the box is tested with)
-```
-
-Buildroot also needs its own host tools (`rsync`, `unzip`, `file`, `perl`, `python3`, …; see the Buildroot
-manual). The first build takes a while; later ones reuse its output (ccache).
-
-Dev image with key-only SSH on the mgmt port (never for production):
-
-```sh
-NFX_DEV_SSH_PUBKEY=~/.ssh/id_ed25519.pub NFX_DEV_MGMT=192.0.2.10/24 build/build.sh
-```
-
-Copy `BOOTX64.EFI` to a FAT32 (GPT) USB stick as `EFI/BOOT/BOOTX64.EFI` and boot it. Serial console 9600 8N1.
-
-## Running a guest (current dev flow)
-
-On the first boot (no admin password yet) the console starts a guided setup: admin password, guest OS found,
-port map (with optional port discovery), VM hardware, switch and guest state, optional install to the on-board
-disk. It can be put off to the next boot and run again from Admin. After that the serial console opens a menu:
-`1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin, `4` underlay log, `q` lock. Admin
-asks for the password and offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM, optics
-feed; kept in `/cfg`), install to the on-board disk, password change, reboot/power off, a recovery root shell,
-port discovery, a guest image by URL (`g`), the per-port datapath (`p`: VF or transparent), underlay upgrade
-and slot view (`u`, `v`; only when installed on the disk) and the setup again. Dev builds
-also show `d`, a root shell without password. The underlay starts an installed guest at boot by itself.
-
-Get the guest image one of two ways:
-
-- **By URL** (first-boot setup, or Admin → `g`): give the image URL (http or https) and its sha256 from the
-  download page. The underlay takes an address on the mgmt port by DHCP for the download only, checks the
-  sha256 (busybox does not check TLS certificates, so the sha256 is what you trust), stores the image in the
-  guest directory and drops the address again; in normal operation it has none there. An ISO becomes the
-  installer; a qcow2 disk image becomes `vyos.qcow2`. The URL and sha256 are kept in `/cfg/guest.conf`.
-  Same from a shell: `/opt/vm/fetch.sh <url> <sha256> [--start]`.
-- **By hand**: put a router-OS ISO you downloaded and verified yourself into `vyos/` on the boot stick.
-
-Then on the underlay
-(Admin → recovery root shell, menu `d` on a dev build, or SSH on a dev build):
-
-```sh
-/opt/vm/vm-up.sh            # VyOS VM: eth0..eth13 = front ports (VF or transparent virtio), eth14 = mgmt
-/opt/vm/console.sh          # guest serial console; Ctrl-X detaches, the VM keeps running
-/opt/vm/vm-down.sh          # clean shutdown (ACPI power button), kills QEMU only after a timeout
-```
-
-The VM boots its disk (`vyos/vyos.qcow2` on the stick, or in `/vm` once installed on the SSD); the ISO is attached only while the disk is empty (`NFX_VM_CD=1 /opt/vm/vm-up.sh` attaches it anyway).
-To install VyOS onto the disk: start the VM, log in to the live system, run `install image`, answer
-**S** (serial) for the console and `/dev/vda` for the disk, then `poweroff` and run `vm-up.sh` again. The
-installed system keeps its configuration (`commit`, `save`) across VM and underlay restarts, and updates
-itself from inside the guest (`add system image …`); the underlay is not involved.
-
-The guest console is a pty (`/run/vyos-console`) driven by busybox `microcom`: Enter is a plain CR (a
-telnet client sends CR NUL, which VyOS prompts such as `install image` read as an extra empty answer), and
-Ctrl-X detaches on any keyboard layout (telnet's Ctrl-] cannot be typed on Nordic layouts).
+- checking the A/B trial boot on the box's firmware;
+- 10G throughput measured with a traffic generator;
+- optional: signed images and your own Secure Boot keys.
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `docs/SPEC.md` | requirements spec |
-| `docs/SPEC-ext-upgrade-and-vmm.md` | extension: signed A/B upgrades with rollback, minimal confined VMM |
-| `docs/TASKS.md` | backlog, one task at a time |
-| `docs/hardware-notes.md` | everything learned about the hardware |
-| `docs/secure-boot-unlock.md` | how to make the box boot your own OS (reversible) |
-| `docs/secure-boot-owner-keys.md` | optional: your own Secure Boot keys, so only images you signed boot |
-| `docs/dev-workflow.md` | working on a real box: console bridge, access, image updates, safe actions |
-| `docs/ssd-install.md` | installing on the internal SSD, updating it, and going back |
-| `docs/hardening.md` | security checklist: each requirement, its state and evidence |
-| `docs/ab-layout.md` | design: A/B underlay slots on the SSD with rollback (for review) |
-| `guest/nfx-ports` | guest helper: front-port link and SFP data (`ethtool -m` style) from the optional read-only feed (Admin → VM hardware) |
-| `build/` | build scripts; fetch and verify all sources |
-| `rootfs/` | underlay init, switch config (`opt/bcm`), VF datapath (`opt/vf`), VM scripts (`opt/vm`), menu (`opt/menu`), installer (`opt/install`) |
-| `tools/com-bridge.ps1` | Windows helper that shares the serial console between a person and an agent |
-| `tools/serial-capture.ps1` | long-running, timestamped capture of the console from the bridge's read-only port (for unattended faults) |
-| `CLAUDE.md` | rules for coding agents working on this repo |
+| `build/` | build scripts. All sources are fetched at build time and verified (`build/versions.env`). |
+| `build/test/` | QEMU tests (boot, menu, guest fetch, UEFI variables, install, health check, upgrade) and build checks |
+| `rootfs/` | the underlay's own files: init, switch setup (`opt/bcm`), VF datapath and link mirroring (`opt/vf`), VM (`opt/vm`), menu (`opt/menu`), installer and upgrades (`opt/install`) |
+| `guest/nfx-ports` | guest helper: front-port link and SFP data from the optional read-only feed |
+| `tools/` | Windows helpers for development: share the serial console between a person and an agent, capture it |
+| `docs/` | see below |
+| `CLAUDE.md` | rules for coding agents working on this repository |
+
+| Document | What |
+|---|---|
+| [docs/secure-boot-unlock.md](docs/secure-boot-unlock.md) | make the box boot your own OS (reversible) |
+| [docs/ssd-install.md](docs/ssd-install.md) | install on the internal SSD, upgrade, and go back |
+| [docs/ab-layout.md](docs/ab-layout.md) | design of the A/B slots, trial boot and rollback |
+| [docs/hardware-notes.md](docs/hardware-notes.md) | everything learned about the hardware: switch, NICs, PHYs, LEDs, FPGA, I2C |
+| [docs/dev-workflow.md](docs/dev-workflow.md) | working on a real box: console bridge, dev images, safe actions |
+| [docs/secure-boot-owner-keys.md](docs/secure-boot-owner-keys.md) | optional: your own Secure Boot keys |
+| [docs/hardening.md](docs/hardening.md) | security checklist: each requirement, its state and evidence |
+| [docs/image-size.md](docs/image-size.md) | image size budget and history |
+| [docs/vmm-decision.md](docs/vmm-decision.md) | why QEMU and not cloud-hypervisor |
+| [docs/buildroot-plan.md](docs/buildroot-plan.md) | how the root filesystem is built |
+| [docs/SPEC.md](docs/SPEC.md), [docs/SPEC-ext-upgrade-and-vmm.md](docs/SPEC-ext-upgrade-and-vmm.md) | requirements (R1…R40) |
+| [docs/TASKS.md](docs/TASKS.md) | backlog and evidence, one task at a time |
+
+## Contributing
+
+- Work happens one task at a time from [docs/TASKS.md](docs/TASKS.md). Each task records its evidence in its
+  row; the rules are in [CLAUDE.md](CLAUDE.md), and apply to people as well as agents.
+- Hard rules: the underlay stays as small as possible; no vendor material; no personal data; no committed
+  third-party binaries. Everything in the repository is written in English.
+- Hardware facts go into [docs/hardware-notes.md](docs/hardware-notes.md), so they are not found twice.
 
 ## License
 
-GPL-2.0-only, see [LICENSE](LICENSE). The repository holds no third-party code; components fetched at build
-time keep their own licenses (Linux, OpenBCM, BusyBox, QEMU, flashrom, …), see
+GPL-2.0-only, see [LICENSE](LICENSE). The repository holds no third-party code. Components fetched at build
+time keep their own licenses (Linux, OpenBCM, BusyBox, QEMU, …); see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [LICENSES/](LICENSES/).

@@ -32,7 +32,7 @@ before touching the switch, kernel or boot path. Do not re-derive what is writte
   or MAC addresses of a specific unit. Use `192.0.2.0/24` / `198.51.100.0/24` for examples.
 - **No third-party binaries committed.** Build scripts fetch and verify sources (checksums/signatures).
 - **Ask the owner first** before: writing the SPI flash, writing or partitioning the internal SSD (it holds
-  Junos), rebooting or power-cycling the box, kexec, or anything that sends traffic onto a network that is not
+  the vendor OS, or once installed the underlay's slots, `/cfg` and `/vm`), rebooting or power-cycling the box, kexec, or anything that sends traffic onto a network that is not
   the test LAN.
 - **Never type passwords** (VyOS, BIOS, admin). Ask the owner to type them on the console.
 
