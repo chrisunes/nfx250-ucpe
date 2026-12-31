@@ -38,5 +38,5 @@ Status: **proposed, not yet tested on the box.** Needs a Rust toolchain on the b
 1. `build/vmm/build-cloud-hypervisor.sh` → static binary; record its size in `docs/image-size.md`.
 2. On the box, with **no network devices** (nothing reaches the front ports): boot the VyOS ISO
    (read-only virtio-blk) with `CLOUDHV.fd`, serial to a file; expect the VyOS login prompt.
-3. Same with an OPNsense and a RouterOS CHR image downloaded and verified by the owner.
+3. Same with an OPNsense and a RouterOS CHR image downloaded and checksum-verified by hand.
 4. With VFs (after T31): pass 14 VFs, check the guest sees them in port order.

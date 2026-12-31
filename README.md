@@ -6,6 +6,12 @@ NIC**, and runs the router OS of your choice (VyOS, OPNsense, pfSense, RouterOS,
 
 Not affiliated with Juniper Networks or AT&T. No vendor firmware, code, keys or images are included or needed.
 
+> **Written with an AI coding agent.** Most of the code, scripts and docs here were written by Claude
+> (Anthropic) via Claude Code, working task by task under [CLAUDE.md](CLAUDE.md) and tested on one lab unit.
+> A person decided what to build and did the steps that need hands or credentials. Agents can be wrong in
+> ways that look right: read a script before you run it on your box, above all anything that writes flash,
+> firmware variables or disks. No warranty (see [LICENSE](LICENSE)).
+
 ## Status
 
 Working on real hardware today (development images):

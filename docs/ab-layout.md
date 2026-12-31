@@ -1,6 +1,6 @@
 # A/B disk layout (design, T80)
 
-Status: **design accepted by the owner (T80).** The boot selection is proven (T81): `rootfs/opt/install/efiboot.sh`
+Status: **design accepted (T80).** The boot selection is proven (T81): `rootfs/opt/install/efiboot.sh`
 writes the variables, `build/test/qemu-efiboot-test.sh` checks it under OVMF, and the same sequence passed on the
 lab unit's Insyde firmware. T82 changes the installer. Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and
 rollback), R35 (owner-signed images), R23 (read-only running root).

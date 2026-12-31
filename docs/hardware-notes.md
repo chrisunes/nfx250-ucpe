@@ -76,13 +76,13 @@ Nothing here is copied from vendor firmware or software.
   | uplink → X552 `03:00.0` | 28 | xe2 | TSC, **10GBASE-KR** |
   | uplink → X552 `03:00.1` | 29 | xe3 | TSC, **10GBASE-KR** |
 
-  ge-0/0/10 and 11 are 1G optical (SFP) ports (owner, on the front panel); they sit on the BCM54296 like
+  ge-0/0/10 and 11 are 1G optical (SFP) ports (seen on the front panel: SFP cages, no RJ45); they sit on the BCM54296 like
   ge-0/0/8/9.
 - **Front-panel LEDs** (T59):
   - **SFP+ (xe-0/0/12/13)**: driven by the switch LED processor LEDUP0 (the chip has one; `led 1` is
     refused). It is off after a plain init (`CMIC_LEDUP0_CTRL=0x88`, LEDUP_EN=0; `rc.soc` loads no program).
     The board's LED chain is 32 bits per refresh; only the SFP+ LEDs are on it. Found by shifting out test
-    patterns (`push`/`pack`/`send 32`) with the owner watching: bits 24/26 = xe-0/0/12 left/right LED,
+    patterns (`push`/`pack`/`send 32`) while a person watched the LEDs: bits 24/26 = xe-0/0/12 left/right LED,
     28/30 = xe-0/0/13 left/right, 1 = on; the odd bits and bits 0..23 light nothing (all-0 and all-1 tests).
   - The chip's LED scan fills the LEDUP0 data RAM (`CMIC_LEDUP0_DATA_RAM(i)`, BAR2 + `0x20400` + 4i) with
     two status bytes per port by itself, also with no SDK: `pushst` bit 7 (LINKUP) follows the cable
@@ -96,7 +96,7 @@ Nothing here is copied from vendor firmware or software.
     1G ports light; on the 100 M port one LED goes dark after a while (not resolved).
   - ge-0/0/10/11 had no link at all before T64 (below), so their LEDs were dark for that reason.
   - **ge-0/0/10/11 front LEDs = BCM54296 LED1 (left) and LED2 (right)** of their lanes (MDIO `0x2b`/`0x2c`;
-    T109, found by forcing each LED pin off with the owner watching). LED3 of these lanes is wired to the
+    T109, found by forcing each LED pin off while a person watched the LEDs). LED3 of these lanes is wired to the
     module's RX_LOS line (T64), not to a front LED. With the SDK defaults (LED1/LED2 = LINKSPD[1]/[2]) both
     are steady at a 1G link and nothing shows activity; `sdk-detach.sh` sets LED2 to ACTIVITY (RDB `0x01d`
     = `0x3430`), so the right LED blinks with traffic and the left one shows link. Selector value layout: RDB
@@ -174,7 +174,7 @@ Nothing here is copied from vendor firmware or software.
 - **Front-panel SYS / ALM / MST LEDs** (T66): driven by the same LPC FPGA. FPGA `0x88` reads `0x00110111`
   with no alarm; pulling the mgmt cable raised a Major alarm in the vendor OS, ALM turned red and `0x88`
   became `0x00150111` (bit 18), and it went back with the cable. FPGA `0x90` changes by itself (`0x3939`/`0x393a`).
-  **Map (T66, one bit written at a time with the owner watching, cage bits 0-7 kept):** bit 8 = SPD, 9 = DX,
+  **Map (T66, one bit written at a time while a person watched the panel, cage bits 0-7 kept):** bit 8 = SPD, 9 = DX,
   10 = EN (the port-LED mode lamps), 16 = SYS green, 17 = SYS green blinking (the value at power-on, `0x00020066`
   here: the FPGA blinks it by itself), 18 = ALM red, 19 = ALM amber, 20 = MST green, 21 = MST green blinking.
   Bits 11 and 24-27 hold a written value but light nothing seen; 12-15, 22, 23 and 28-31 read back 0. The front
