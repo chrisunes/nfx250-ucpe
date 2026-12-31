@@ -58,15 +58,15 @@ X=/opt/install/efiboot.sh
 python3 "$E/drive.py" "$E/s.sock" "$E/serial.log" $T <<EOF
 wait|d) DEV BUILD
 send|d
-send|A=\$($X add 'NFX A' /dev/vda1 '\\EFI\\nfx\\a.efi'); B=\$($X add 'NFX B' /dev/vda1 '\\EFI\\nfx\\b.efi'); echo "IDS=\$A,\$B=SDI"; $X next \$B; $X list | sed 's/^/S1 /'; echo M\$((10+1))M; reboot
+send|A=\$($X add 'NFX A' /dev/vda1 '\\EFI\\nfx\\a.efi'); B=\$($X add 'NFX B' /dev/vda1 '\\EFI\\nfx\\b.efi'); echo "IDS=\$A,\$B=SDI"; $X next \$B; $X list | sed 's/^/S1 /'; echo M\$((10+1))M; sleep 4; reboot
 wait|M11M
 wait|d) DEV BUILD
 send|d
-send|$X list | sed 's/^/S2 /'; A=\$($X find 'NFX A'); B=\$($X find 'NFX B'); $X order \$A,\$B; echo M\$((20+2))M; reboot
+send|$X list | sed 's/^/S2 /'; A=\$($X find 'NFX A'); B=\$($X find 'NFX B'); $X order \$A,\$B; echo M\$((20+2))M; sleep 4; reboot
 wait|M22M
 wait|d) DEV BUILD
 send|d
-send|$X list | sed 's/^/S3 /'; $X next \$($X find 'NFX B'); echo M\$((30+3))M; reboot
+send|$X list | sed 's/^/S3 /'; $X next \$($X find 'NFX B'); echo M\$((30+3))M; sleep 4; reboot
 wait|M33M
 wait|d) DEV BUILD
 send|d

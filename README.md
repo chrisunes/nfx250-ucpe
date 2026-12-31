@@ -181,9 +181,9 @@ Changes to the port datapath take effect at the next boot.
 | `s` | save |
 | `q` or Esc | leave; asks first if there are unsaved changes |
 
-**Port LED views.** From a root shell, `/opt/bcm/pled.sh 1`, `2` or `3` shows the speed (SPD), duplex (DX) or
-transparent-port (EN) view, with the matching lamp lit. The LEDs go back to normal after 60 s. The front mode
-button is not used: no input for it has been found that software can read reliably.
+**Port LED views.** Each press of the front mode button steps to the next view: speed (SPD), duplex (DX),
+transparent port (EN), then back to normal, with the matching lamp lit. The LEDs go back to normal 60 s after
+the last press. From a root shell, `/opt/bcm/pled.sh 1`, `2` or `3` picks a view directly.
 
 ## Known limitations
 

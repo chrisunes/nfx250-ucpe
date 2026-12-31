@@ -29,6 +29,11 @@ brd() { echo "$v $(printf 0x%08X $(( $(devmem 0xfc800084 32 2>/dev/null) & ~0x20
 # T66: MST / ALM amber follow the guest; fled.sh runs only when the QEMU process appears or goes away
 gup() { [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && echo 1 || echo 0; }
 G=""
+# T120: the front mode button is a latch, FPGA byte 0x93 bit 0: a press sets it and it stays set until
+# software writes the bit to 0. btn clears it and succeeds if it was set; 0xFF = no FPGA there (QEMU).
+btn() { b=$(devmem 0xfc800093 8 2>/dev/null) || return 1; [ "$b" = 0xFF ] && return 1
+  [ $(( b & 1 )) = 1 ] || return 1; devmem 0xfc800093 8 $(( b & 0xFE )); }
+btn   # a press from before this boot does not count
 v=$(devmem $R 32); BL=$(brd); BP=$BL; log "board: link bitmap, FPGA 0x84, 0x88 = $BL"
 while :; do
   k=$(cage)
@@ -60,8 +65,9 @@ while :; do
     if [ $s = up ]; then $IP link set $dev vf $vf state auto; else $IP link set $dev vf $vf state disable; fi
     echo $s > $f; log "$name $s -> $dev vf $vf"
   done
-  # T118: a port LED view set with `pled.sh 1-3` goes back to default 60 s later. The front mode button is not
-  # read: no reliable input for it has been found (hardware-notes.md, T120).
+  # T118, T120: a press of the front mode button steps to the next port LED view; a view goes back to default
+  # 60 s after the last press.
+  btn && /opt/bcm/pled.sh next
   [ -n "$LC" ] && { LC=""; /opt/bcm/pled.sh link; }
   [ -e /run/pled.view ] && /opt/bcm/pled.sh tick
   sleep 1

@@ -1,6 +1,6 @@
 #!/bin/sh
-# pled.sh: what the front port LEDs show (T118), chosen by hand (`pled.sh 1-3`, `pled.sh next`); the
-# front mode button is not wired up (no reliable input found, T120). linkwatch.sh runs `tick` once a second.
+# pled.sh: what the front port LEDs show (T118), stepped by the front mode button (linkwatch.sh runs `next`
+# on a press, T120) or chosen by hand (`pled.sh 1-3`). linkwatch.sh runs `tick` once a second.
 # The SPD / DX / EN lamp (FPGA 0x88 bits 8/9/10) shows the view; no lamp = default.
 #   0 default  left = link speed on copper ports ge-0/0/0..9 (steady = 1000, blinking = 100, off = 10 or no
 #              link; T111), link on the 1G SFP ports; right = activity
