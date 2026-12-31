@@ -56,9 +56,9 @@ Working on one lab unit today (USB stick boot; details and evidence in [docs/TAS
 - **Console.** Serial console menu with a guided first-boot setup and a password-gated Admin menu (no default
   password). Release images keep the console quiet and listen on no network port.
 - **Front LEDs.**
-  - Port LEDs show link and activity on copper, SFP and SFP+ ports, with no SDK running. The front mode button
-    cycles them through speed (SPD), duplex (DX) and transparent-port (EN) views, the lamp saying which;
-    they go back to link/activity 60 s after the last press.
+  - Port LEDs show link and activity on copper, SFP and SFP+ ports, with no SDK running. `pled.sh 1-3` switches
+    them to a speed (SPD), duplex (DX) or transparent-port (EN) view, the lamp saying which; they go back
+    to link/activity after 60 s. The front mode button does nothing yet (T120, optional).
   - SYS blinks while booting and goes steady once the switch and ports are up.
   - ALM is red on a failed switch, port or VM start, and amber while no guest runs.
   - MST is green while the guest runs, and blinks while its installer is attached.

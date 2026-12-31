@@ -185,9 +185,18 @@ Nothing here is copied from vendor firmware or software.
   10 = EN (the port-LED mode lamps), 16 = SYS green, 17 = SYS green blinking (the value at power-on, `0x00020066`
   here: the FPGA blinks it by itself), 18 = ALM red, 19 = ALM amber, 20 = MST green, 21 = MST green blinking.
   Bits 11 and 24-27 hold a written value but light nothing seen; 12-15, 22, 23 and 28-31 read back 0. The front
-  panel also has a PH lamp that none of these bits lit. **The mode button** next to SPD/DX/EN is FPGA `0x84`
-  bit 29, active low (`0x36000010` → `0x16000010` while pressed, ~0.12 s per short press; sampled 0x80-0xfc,
-  nothing else changed). The button below it is the hardware reset: pressing it reboots the box at once.
+  panel also has a PH lamp that none of these bits lit. **The mode button** next to SPD/DX/EN shows only as a long hold (T118):
+  FPGA `0x90` bit 24 (reads 1) goes to 0 once the button has been held ~5 s and stays 0 for a while (seen
+  ~16 s, or until a later press). A short press, or a 3 s hold, changes nothing software can read: checked
+  with hands-off/pressed scans of the whole FPGA window (LPC generic range, PCH LGMR `0xfc800001` = 64 KB; it
+  holds data only in `0x000-0x3ff`), the PCH GPIO levels (GPIOBASE `0x500`: `0x50c`, `0x538`, `0x548`) and
+  the host I2C devices (`0x44` is a real-time clock, `0x59` an ID EEPROM, `0x48` reads `ff`, `0x0c` on mux
+  channel 6 does not answer SMBus reads). An image stepping the LED view on bit 24's 1-to-0 edge then saw
+  nothing in three 5 s holds, so `0x90` bit 24 is not a reliable button input either (T120). `0x90` bits 0, 8 and 9 and `0x98` bit 11 change by themselves.
+  An earlier note here named `0x84` bit 29 as the button: wrong. That bit pulses low for ~10 ms every couple
+  of seconds while ge-0/0/11 holds a module, and sits at 1 without one, whatever the button does; `0x84`
+  bits 28 and 30 also change when that module is removed. The button below the mode button is the hardware
+  reset: pressing it reboots the box at once.
   BCM ports 14..17 exist in the chip but are not wired: exclude them with `pbmp_valid=0x3c003ffd`.
   Ports 26..29 default to HiGig: `pbmp_xport_xe=0x3c000000`.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
