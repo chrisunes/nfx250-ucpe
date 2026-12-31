@@ -1,6 +1,6 @@
 # VMM choice (T100) — proposal
 
-Status: **proposed, not yet tested on the box.** Needs a Rust toolchain on the build host (see TASKS T100).
+Status: **built, not adopted; owner to decide** (see Findings below and TASKS T100).
 
 ## Requirements (SPEC R8, R13, R37–R39)
 
@@ -32,6 +32,22 @@ Status: **proposed, not yet tested on the box.** Needs a Rust toolchain on the b
    guest that does not run under cloud-hypervisor. Only built if T100 testing shows it is needed.
 4. **Emulated NICs disappear** once VF passthrough works (T30–T32): the guest gets only VFs + serial + disk (R37).
    Until then the bridge/virtio path stays, and cloud-hypervisor supports it too (`--net tap=…`).
+
+## Findings (2026-12-31, build host with Rust 1.101 + musl)
+
+Since this proposal, QEMU itself shrank and R40 added needs (T10, T110, T108):
+
+| | QEMU 10.2.0 now (Buildroot, musl, KVM only) | cloud-hypervisor v55.0 |
+|---|---|---|
+| Size raw | 31.8 MB (`qemu-system-x86_64` 25.4 MB, `qemu-img`, 9 libs, firmware) | 6.7 MB, one static-pie binary |
+| Cost in the xz root (`root.sqfs`) | **5.0 MB** | **2.7 MB**, plus a UEFI firmware (`CLOUDHV.fd`, an edk2 build) still to add |
+| virtio-net speed/duplex (R40: guest `ethtool` on transparent ports) | yes (`speed=`, `duplex=`) | **no**: `VirtioNetConfig` has the fields, but `VIRTIO_NET_F_SPEED_DUPLEX` is never offered |
+| virtio-net link at runtime (R40: the guest NIC follows the cable) | yes (QMP / monitor `set_link`) | **no**: the status is always `LINK_UP` once the guest acks `F_STATUS`; no API call changes it (API: add/remove device, pause, resize, …) |
+| Guests tested | VyOS, OPNsense, RouterOS CHR (T45) | none yet; FreeBSD under it unverified |
+
+So cloud-hypervisor saves at most about 2 MB of a 23 MB image, and only after its own patches (offer speed/duplex,
+an API call for the link state), an edk2 firmware build, and new guest tests. With an all-VF port map QEMU's
+extra features are unused, but the hybrid map (R40) is the default design.
 
 ## Test plan (when the toolchain is available)
 

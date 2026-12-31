@@ -16,5 +16,5 @@ git describe --tags
 cargo build --release --locked --target x86_64-unknown-linux-musl --bin cloud-hypervisor \
   > "$NFX_BUILD/cloud-hypervisor-build.log" 2>&1 || { tail -30 "$NFX_BUILD/cloud-hypervisor-build.log"; exit 1; }
 B=target/x86_64-unknown-linux-musl/release/cloud-hypervisor
-strip "$B"; file "$B" | grep -q 'statically linked' || { echo "not static"; exit 1; }
+strip "$B"; file "$B" | grep -q -E 'statically linked|static-pie linked' || { echo "not static"; exit 1; }
 ls -l "$B"; "$B" --version
