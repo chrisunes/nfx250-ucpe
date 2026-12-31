@@ -109,6 +109,13 @@ Nothing here is copied from vendor firmware or software.
     `0x3403` (LED1 = ACTIVITY, LED2 = LINKSPD[1]): left = link, right = activity, as on ge-0/0/0..7.
   - **SFP+ xe-0/0/12/13**: the LED program (`nfx-led.asm`) already gives left = link, right = activity
     (T65, traffic between the two over a DAC).
+  - **LED selector codes** (RDB `0x01d`/`0x01e`, one nibble per LED, as in Linux `brcmphy.h`): 0 = LINKSPD[1],
+    1 = LINKSPD[2], 3 = activity, 4 = full duplex, 6 = interrupt, E = off, F = on. LINKSPD[2:1] are low = on:
+    00 = 1000, 01 = 100, 10 = 10, 11 = no link, so LINKSPD[1] alone is dark at 100 Mb/s (T111). Copper
+    ge-0/0/0..7 (BCM54282): left = LED1, right = LED3, boot values `0x01d` = `0x3410`, `0x01e` = `0x3863`.
+    The mode views (T118, `pled.sh`) change only these nibbles; checked on the box with the owner watching.
+  - The LED program reads its view from data RAM bytes `0xF0` (view) and `0xF1`/`0xF2` (xe-0/0/12/13 flags:
+    bit 0 = 10G, bit 1 = transparent), written by `pled.sh`; the chip's LED scan does not use them.
   - Test traffic for LED checks: `tx <n> pbm=<port> len=512` in the idle SDK shell through a loop between two
     ports. It fails ("Could not send pkt with dv_vcnt = 0") on a port that was down when the SDK handed over
     (`sdk-detach.sh`): the SDK keeps that link state. Plug the loop in before boot. About 2 frames/s blink

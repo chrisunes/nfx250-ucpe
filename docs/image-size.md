@@ -48,5 +48,6 @@ Any task that changes the image size updates the tables below.
 | T116 | dev 22 909 952 (−319 488); release 22 778 880 (was 23 094 272) | dev —; release 14 565 021 | busybox 402 → 308 applets (1 152 840 → 898 888 bytes): no package managers, servers, unused network clients, runit, UBI/NAND, console font/keymap tools; QEMU's `libz` is a link to `/lib` |
 | T66 | dev 22 914 048 (+4 096) | — | `fled.sh` (front SYS/ALM/MST LEDs, 31 lines of shell) and its calls |
 | T115 | dev 22 942 720 (+28 672) | — | CPU microcode `intel-ucode/06-56-03` (28 672 bytes) built into the kernel |
+| T118 | dev 22 946 816 (+4 096) | — | `pled.sh` (port LED views for the mode button) and the LED program's views |
 
 RAM use matters as much as the file: the whole initramfs is unpacked into RAM at boot.

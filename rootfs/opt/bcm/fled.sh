@@ -1,7 +1,9 @@
 #!/bin/sh
-# fled.sh: front-panel SYS / ALM / MST LEDs (T66), bits of the board FPGA register 0x88 (hardware-notes.md):
+# fled.sh: front-panel SYS / ALM / MST LEDs (T66) and the SPD / DX / EN lamps, bits of the board FPGA register
+# 0x88 (hardware-notes.md):
 #   SYS bit 16 green, 17 green blinking; ALM 18 red, 19 amber; MST 20 green, 21 green blinking.
-#   Bits 0-7 (SFP+ cage status, TX_DISABLE) and 8-10 (SPD/DX/EN) are left as they are.
+#   Bits 0-7 (SFP+ cage status, TX_DISABLE) are left as they are.
+#   fled.sh lamp 0-3         SPD / DX / EN lamp (bits 8 / 9 / 10) for the port LED view of pled.sh (T118)
 #   fled.sh sys boot|ok      blinking while the underlay boots, steady once the switch and the ports are up
 #   fled.sh alm major        red until reboot: switch, port (VF) setup or the guest's QEMU failed
 #   fled.sh guest            MST and ALM amber from the guest: QEMU running = MST green (blinking while the
@@ -27,5 +29,7 @@ case "$1 $2" in
       if tr '\0' ' ' < /proc/$p/cmdline | grep -q media=cdrom; then set88 0x300000 0x200000; else set88 0x300000 0x100000; fi
     else : > /run/fled.noguest; set88 0x300000 0; fi
     alm;;
-  *) echo "usage: fled.sh sys boot|ok | alm major | guest"; exit 1;;
+  "lamp 0") set88 0x700 0;;
+  "lamp 1"|"lamp 2"|"lamp 3") set88 0x700 $(( 0x80 << $2 ));;   # SPD / DX / EN = bit 8 / 9 / 10 (T118)
+  *) echo "usage: fled.sh sys boot|ok | alm major | guest | lamp 0-3"; exit 1;;
 esac

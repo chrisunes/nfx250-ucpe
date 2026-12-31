@@ -56,7 +56,9 @@ Working on one lab unit today (USB stick boot; details and evidence in [docs/TAS
 - **Console.** Serial console menu with a guided first-boot setup and a password-gated Admin menu (no default
   password). Release images keep the console quiet and listen on no network port.
 - **Front LEDs.**
-  - Port LEDs show link and activity on copper, SFP and SFP+ ports, with no SDK running.
+  - Port LEDs show link and activity on copper, SFP and SFP+ ports, with no SDK running. The front mode button
+    cycles them through speed (SPD), duplex (DX) and transparent-port (EN) views, the lamp saying which;
+    they go back to link/activity 60 s after the last press.
   - SYS blinks while booting and goes steady once the switch and ports are up.
   - ALM is red on a failed switch, port or VM start, and amber while no guest runs.
   - MST is green while the guest runs, and blinks while its installer is attached.
@@ -77,7 +79,6 @@ Open (see [docs/TASKS.md](docs/TASKS.md)):
   (T90, T93); until then upgrades are checked by sha256;
 - owner Secure Boot keys on the unit (T95, done by the owner);
 - on a 100 Mb/s link the copper link LED goes dark after a while (T111);
-- the front mode button and the SPD/DX/EN lamps are not used yet (T118);
 - hardening status: [docs/hardening.md](docs/hardening.md).
 
 ## Known limitations

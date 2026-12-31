@@ -24,8 +24,8 @@ cage() { c=$(devmem 0xfc800088 32 2>/dev/null); [ "$c" = 0xFFFFFFFF ] && c=0; ec
 C=$(cage); CN=$C; CT=0
 # T47/T68: log the whole link bitmap and FPGA 0x84 / 0x88 (optics control and status, ALM LED) when one of them
 # changes and the new value holds for two reads (so the single 0 reads of a 1G SFP+ port are not logged)
-# (0x88 without the SYS/ALM/MST bits 16-21, which fled.sh sets)
-brd() { echo "$v $(devmem 0xfc800084 32 2>/dev/null) $(printf 0x%08X $(( $(devmem 0xfc800088 32 2>/dev/null) & ~0x3f0000 )))"; }
+# (0x84 without the mode button, bit 29; 0x88 without the lamps fled.sh sets: SPD/DX/EN 8-10, SYS/ALM/MST 16-21)
+brd() { echo "$v $(printf 0x%08X $(( $(devmem 0xfc800084 32 2>/dev/null) & ~0x20000000 ))) $(printf 0x%08X $(( $(devmem 0xfc800088 32 2>/dev/null) & ~0x3f0700 )))"; }
 # T66: MST / ALM amber follow the guest; fled.sh runs only when the QEMU process appears or goes away
 gup() { [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && echo 1 || echo 0; }
 G=""
@@ -59,5 +59,11 @@ while :; do
     if [ $s = up ]; then $IP link set $dev vf $vf state auto; else $IP link set $dev vf $vf state disable; fi
     echo $s > $f; log "$name $s -> $dev vf $vf"
   done
-  sleep 1
+  # T118: the front mode button (FPGA 0x84 bit 29, low while pressed, ~0.12 s a short press) is read ten times
+  # in this second; each press moves the port LED view on (pled.sh), which goes back to default after 60 s
+  j=0; while [ $j -lt 10 ]; do
+    if [ $(( ($(devmem 0xfc800084 32) >> 29) & 1 )) = 0 ]; then [ -z "$BD" ] && { BD=1; /opt/bcm/pled.sh next; }
+    else BD=""; fi
+    j=$((j+1)); sleep 0.1; done
+  [ -e /run/pled.view ] && /opt/bcm/pled.sh tick
 done

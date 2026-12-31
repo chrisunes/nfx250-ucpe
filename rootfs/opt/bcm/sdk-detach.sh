@@ -20,7 +20,7 @@ sdk "linkscan SwPortBitMap=xe2,xe3 HwPortBitMap=ge,xe0,xe1" || exit 1
 # SFP+ port LEDs: our LED program reads link/activity from the chip's own LED scan, so it keeps running
 # after bcm.user exits (T59; source in build/buildroot-ext/package/openbcm/nfx-led.asm)
 [ -f /opt/bcm/nfx-led.hex ] && { sdk "led 0 load /opt/bcm/nfx-led.hex
-led 0 start" || log "LED program not loaded"; }
+led 0 start" || log "LED program not loaded"; /opt/bcm/pled.sh init; }   # its view bytes: default (T118)
 # 1G SFP ports ge-0/0/10/11 (T64): optical only, so their BCM54296 lanes (MDIO 0x2b/0x2c) are locked in
 # fiber mode: RDB 0x021 = mode 01 (fiber to SGMII) with the MII registers mapped to the 1000BASE-X side, so
 # the CMIC link scan sees the fiber link; then the fiber side is powered up with autoneg restarted.
