@@ -21,8 +21,18 @@ CMD="$CMD loglevel=3"; [ -z "${NFX_DEV_SSH_PUBKEY:-}" ] && CMD="$CMD quiet"
 [ "${NFX_DATAPATH:-bridge}" = vf ] && CMD="$CMD nfx.datapath=vf"
 # NFX_KERNEL_ARGS: more options for a test image, e.g. "nfx.sdk=keep" or "nfx.vm=off" (see rootfs/init)
 [ -n "${NFX_KERNEL_ARGS:-}" ] && CMD="$CMD $NFX_KERNEL_ARGS"
+# CPU microcode (T115), built into the kernel: the early loader looks for intel-ucode/ff-mm-ss there before an
+# external initrd, which this single-file image does not have. Pinned commit + SHA-256 (versions.env)
+U=$NFX_BUILD/ucode; F=$U/intel-ucode/$INTEL_UCODE_FILE
+if ! echo "$INTEL_UCODE_SHA256  $F" | sha256sum -c --status > /dev/null 2>&1; then
+  mkdir -p "$U/intel-ucode"; rm -f "$F.part"
+  curl -sfL --max-time 60 -o "$F.part" "$INTEL_UCODE_REPO/$INTEL_UCODE_COMMIT/intel-ucode/$INTEL_UCODE_FILE"
+  echo "$INTEL_UCODE_SHA256  $F.part" | sha256sum -c --status || { echo "microcode $INTEL_UCODE_FILE: SHA-256 mismatch"; exit 1; }
+  mv "$F.part" "$F"
+fi
 cp .config "$NFX_BUILD/linux.config.br"
-scripts/config --set-str INITRAMFS_SOURCE "$NFX_BUILD/initramfs.cpio.gz" --set-str CMDLINE "$CMD"
+scripts/config --set-str INITRAMFS_SOURCE "$NFX_BUILD/initramfs.cpio.gz" --set-str CMDLINE "$CMD" \
+  --set-str EXTRA_FIRMWARE "intel-ucode/$INTEL_UCODE_FILE" --set-str EXTRA_FIRMWARE_DIR "$U"
 kmake -s olddefconfig
 kmake -j"$(nproc)" bzImage > "$NFX_BUILD/kernel-efi.log" 2>&1 || { tail -30 "$NFX_BUILD/kernel-efi.log"; exit 1; }
 cp arch/x86/boot/bzImage "$NFX_BUILD/BOOTX64.EFI"
