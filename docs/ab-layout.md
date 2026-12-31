@@ -5,8 +5,8 @@ slot (`upgrade.sh`), and the health check confirms or rolls back (`slot.sh`). Al
 (`build/test/qemu-{efiboot,install,health,upgrade}-test.sh`). On the NFX250 the layout is installed on the SSD and
 boots (T74); the boot variable sequence passed on its firmware with the slots on a USB stick (T81). With the
 slots on the SSD the firmware drops the slot entries from `BootOrder` (see
-[Boot selection](#boot-selection-without-an-extra-bootloader)); `BootNext` still starts a slot there (T121). A
-complete upgrade on the box is still to be run. Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and rollback), R35
+[Boot selection](#boot-selection-without-an-extra-bootloader)); `BootNext` still starts a slot there, and a complete
+upgrade A→B with health check and confirm has run on the box (T121). Requirements: R32 (layout), R33 (upgrade to the inactive slot), R34 (health check and rollback), R35
 (signed images, optional), R23 (read-only running root).
 
 ## What a slot is

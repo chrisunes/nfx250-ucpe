@@ -91,7 +91,10 @@ the new slot once (`BootNext`). On that trial boot the health check (T92) confir
 or reboots back into the old slot; the menu shows the result, `install-disk.sh slots` the state. A URL is
 fetched with a DHCP address on the mgmt port held only for the download. There is no update server: you
 supply the image and its sha256, which is the only check unless signed images are added (T90, T93).
-Run upgrades with the stick removed: booted from the stick, the underlay is not in a slot and refuses.
+Run upgrades while the box runs from the SSD: booted from the stick, the underlay is not in a slot and
+refuses. The stick may stay plugged in; confirming a slot puts the "NFX A/B" entries before USB in `BootOrder`
+(until the firmware rebuilds it), and the stick stays reachable from the firmware's boot menu. Tested on the
+box: A→B with trial boot, health check and confirm (T121).
 
 ## Going back (recovery, R31)
 
