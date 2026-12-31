@@ -193,9 +193,9 @@ the last press. From a root shell, `/opt/bcm/pled.sh 1`, `2` or `3` picks a view
   - Set the port to **transparent**. Every frame then passes from any guest: an LACP bond across two such ports
     negotiates, and LLDP sees its neighbours. The cost is host CPU: 1 Gbit/s in both directions takes about two
     thirds of one of the 8 host threads.
-  - Or run a guest kernel whose `ixgbevf` has
-    [this patch](build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch), booted
-    with `ixgbevf.allow_link_local=1`. That means patching the router OS's kernel on every update.
+  - Or, if you choose to, run a guest kernel whose `ixgbevf` has the opt-in patch in this repository, with
+    `ixgbevf.allow_link_local=1`. That means patching the router OS's kernel on every update; the project does
+    not do it for you. See [docs/guest-link-local.md](docs/guest-link-local.md).
 - **While any port is transparent, guest QinQ (an outer 0x88a8 tag) on the VF ports does not work.** The
   uplinks then also parse 0x88a8 and switch the frame by that tag. QinQ works on transparent ports, and on VF
   ports while no port is transparent.
@@ -243,6 +243,7 @@ Still open:
 | [docs/dev-workflow.md](docs/dev-workflow.md) | working on a real box: console bridge, dev images, safe actions |
 | [docs/secure-boot-owner-keys.md](docs/secure-boot-owner-keys.md) | optional: your own Secure Boot keys |
 | [docs/hardening.md](docs/hardening.md) | security checklist: each requirement, its state and evidence |
+| [docs/guest-link-local.md](docs/guest-link-local.md) | optional: let a guest send LACP, LLDP and STP on VF ports (guest kernel patch, your choice) |
 | [docs/image-size.md](docs/image-size.md) | image size budget and history |
 | [docs/vmm-decision.md](docs/vmm-decision.md) | why QEMU and not cloud-hypervisor |
 | [docs/buildroot-plan.md](docs/buildroot-plan.md) | how the root filesystem is built |
