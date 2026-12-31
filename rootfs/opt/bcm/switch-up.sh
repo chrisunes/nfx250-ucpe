@@ -13,12 +13,14 @@ maj() { awk -v n=$1 '$2==n {print $1}' /proc/devices; }
 chmod 600 /dev/linux-kernel-bde /dev/linux-user-bde   # root only (R25)
 
 # bcm.user reads config.bcm and rc.soc from its working dir; further commands go into cmd.in, output into
-# live.log, until sdk-detach.sh ends it once the switch is programmed (T54; nfx.sdk=keep keeps it running).
+# live.log. Once the switch is programmed sdk-detach.sh hands the chip to the hardware and leaves the SDK idle,
+# for SFP+ speed changes on a module swap (T54, T106; nfx.sdk=exit ends it, nfx.sdk=keep keeps its link scan).
 W=/run/bcm; mkdir -p $W; cp /opt/bcm/config.bcm /opt/bcm/*.soc $W/; : > $W/cmd.in; : > $W/live.log; cd $W
 # the per-port VLAN setup comes from the port map (T21); a copy of the map in use stays in /run/ports.map
 . /opt/bcm/portmap.sh; pm_vlans_soc > $W/vlans.soc; pm_lines > /run/ports.map; log "port map: $PM_FILE"
 # SFP+ cages (T105): the TSC SerDes runs 10G SFI by default; a 1G module in a cage at boot gets 1000BASE-X
-# (or SGMII for a 1000BASE-T module) instead. Chosen once here: a module of the other kind needs a reboot.
+# (or SGMII for a 1000BASE-T module) instead. Set here for the modules present at boot; a later swap is
+# handled by linkwatch.sh + xe-speed.sh (T106).
 # the SDK refuses an empty script ("empty script", rc.soc stops): start with a no-op echo
 echo "echo nfx: SFP+ cage speed from the module EEPROM" > $W/xespeed.soc; : > /run/xe-speed
 for x in "xe-0/0/12 xe0" "xe-0/0/13 xe1"; do set -- $x; s=$(/opt/menu/optics.sh speed $1)

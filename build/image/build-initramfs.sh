@@ -63,6 +63,8 @@ echo "libraries in /lib: $(ls "$R/lib" | tr '\n' ' ')"
 mksquashfs "$R" "$NFX_BUILD/root.sqfs" -comp xz -all-root -noappend -no-xattrs -mkfs-time 0 -all-time 0 -quiet -no-progress
 I=$NFX_BUILD/initramfs; rm -rf "$I"; mkdir -p "$I"/{bin,proc,dev,newroot}
 cp "$R/bin/busybox" "$I/bin/"; cp "$REPO/rootfs/stage1-init" "$I/init"; chmod 755 "$I/init"; cp "$NFX_BUILD/root.sqfs" "$I/"
-# root.sqfs is xz already: no second compression
-cd "$I"; find . | cpio -o -H newc --owner=0:0 2>/dev/null | gzip -1 > "$NFX_BUILD/initramfs.cpio.gz"
+# root.sqfs is xz already: no second compression. Reproducible (T117): fixed mtimes, sorted names, no inode
+# numbers from the build host (cpio --reproducible), gzip -n (no name or time in its header)
+cd "$I"; find . -exec touch -h -d @0 {} +
+find . | LC_ALL=C sort | cpio -o -H newc --owner=0:0 --reproducible 2>/dev/null | gzip -1 -n > "$NFX_BUILD/initramfs.cpio.gz"
 ls -l "$NFX_BUILD/root.sqfs" "$NFX_BUILD/initramfs.cpio.gz"

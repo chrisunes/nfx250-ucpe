@@ -1,0 +1,32 @@
+Build date from SOURCE_DATE_EPOCH (reproducible builds, T117)
+
+tools/version.pl writes the build time into version.c, so two builds of the same
+sources differ. Buildroot exports SOURCE_DATE_EPOCH (BR2_REPRODUCIBLE): when it is
+set, take the date from it, in UTC.
+
+--- a/tools/version.pl
++++ b/tools/version.pl
+@@ -69,11 +69,18 @@
+ $OS = $Config{'osname'} || "unknown_os";
+ $ARCH = $Config{'archname'} || "unknown_arch";
+ $ARCH =~ s/-.*$//;
+-$DATE = ctime() || "unknown_date";
+-$DATESTAMP = sprintf "%04d%02d%02d",
+-	localtime->year()+1900,
+-	localtime->mon+1,
+-	localtime->mday;
++# nfx250-ucpe: SOURCE_DATE_EPOCH, if set, instead of the build host's clock
++if (defined $ENV{"SOURCE_DATE_EPOCH"} && $ENV{"SOURCE_DATE_EPOCH"} =~ /^\d+$/) {
++	my @t = CORE::gmtime($ENV{"SOURCE_DATE_EPOCH"});
++	$DATE = scalar(CORE::gmtime($ENV{"SOURCE_DATE_EPOCH"}));
++	$DATESTAMP = sprintf "%04d%02d%02d", $t[5]+1900, $t[4]+1, $t[3];
++} else {
++	$DATE = ctime() || "unknown_date";
++	$DATESTAMP = sprintf "%04d%02d%02d",
++		localtime->year()+1900,
++		localtime->mon+1,
++		localtime->mday;
++}
+ 
+ if ($ARGV[0] eq "-release") {
+ 	print $RELEASE, "\n";
