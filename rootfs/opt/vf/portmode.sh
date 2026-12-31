@@ -10,6 +10,9 @@ port_mode() {
   echo ${m:-vf}
 }
 port_mode_set() {   # <front port> <vf|transparent>
-  { [ -r "$PORTS_CONF" ] && awk -v l="$1" '$1 != l' "$PORTS_CONF"; [ "$2" = transparent ] && echo "$1 transparent"; } \
+  # the group's status is its last command's: an "if" ends with 0 when the port is set back to vf (a bare
+  # "[ ... ] && echo" ended with 1 there, so setting vf was never saved, T122)
+  { if [ -r "$PORTS_CONF" ]; then awk -v l="$1" '$1 != l' "$PORTS_CONF"; fi
+    if [ "$2" = transparent ]; then echo "$1 transparent"; fi; } \
     > "$PORTS_CONF.new" && mv "$PORTS_CONF.new" "$PORTS_CONF" && sync
 }

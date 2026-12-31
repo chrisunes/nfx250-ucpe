@@ -36,6 +36,8 @@ for line in sys.stdin.read().splitlines():
             time.sleep(0.3)
     elif kind == 'send':
         time.sleep(1); s.sendall(arg.encode() + b'\r')
+    elif kind == 'key':         # raw keys, no CR; \e = Esc, \s = space (e.g. key|\e[B = arrow down)
+        time.sleep(0.5); s.sendall(arg.replace('\\e', '\x1b').replace('\\s', ' ').encode())
 time.sleep(1)
 PY
 
@@ -126,18 +128,36 @@ send|
 send|
 wait|b) Back
 send|p
-wait|Port number to switch
-send|2
-wait|ge-0/0/2: transparent
-wait|Port number to switch
-send|x
-wait|Not a port number
-wait|Port number to switch
-send|
+wait|Port datapath
+key|\e[B
+key|\e[B
+key|\s
+wait|* = changed
+key|q
+wait|Unsaved changes
+key|s
+wait|Saved.
 wait|b) Back
 send|p
-wait|Port number to switch
-send|
+wait|Port datapath
+key|t
+key|v
+key|j
+key|j
+key|\s
+key|s
+wait|Saved.
+key|\e
+wait|b) Back
+send|p
+wait|Port datapath
+key|q
+wait|b) Back
+send|8
+wait|returns to the menu
+send|cat /cfg/ports.conf; echo PORTS-DONE
+wait|PORTS-DONE
+send|exit
 wait|b) Back
 send|b
 wait|1) Enter VM serial console
@@ -148,4 +168,5 @@ tr -d '\r' < "$E/b.log" | grep -a -E 'Guest now|ge-0/0/2 ' | cut -c1-120
 grep -aq "$PW" "$E/a.log" && { echo "FAIL: password echoed on the console"; exit 1; }
 [ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" && grep -aq 'VM_OPTICS_FEED=1' "$E/a.log" && ! grep -aq 'first-boot setup' "$E/b.log" \
   && grep -aq 'Guest now: 2 vCPUs (1 thread(s) per core), 1024 MB RAM' "$E/b.log" \
-  && [ "$(tr -d '\r' < "$E/b.log" | grep -a -c '2) ge-0/0/2 *transparent')" -ge 2 ] && echo PASS || { echo FAIL; exit 1; }
+  && [ "$(tr -d '\r' < "$E/b.log" | grep -a -c '^ge-0/0/2 transparent$')" = 1 ] \
+  && [ "$(tr -d '\r' < "$E/b.log" | sed -n '/cat \/cfg\/ports.conf/,/PORTS-DONE/p' | grep -a -c ' transparent$')" = 1 ] && echo PASS || { echo FAIL; exit 1; }

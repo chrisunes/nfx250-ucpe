@@ -73,23 +73,50 @@ upgrade_ui() {
 
 # Port datapath (R40, T108): per front port its own VF or transparent (virtio NIC through the host, passes
 # LACP/LLDP/STP from any guest). Kept in /cfg/ports.conf (portmode.sh), used from the next boot.
+# A firmware-setup style screen (T122): arrow keys (or j/k) move, Space switches the port under the cursor (not
+# Enter: a serial terminal may send CR LF, which would switch twice),
+# t / v set every port to transparent / vf, s saves, q or Esc leaves (asks if there are unsaved changes).
 ports_ui() {
   grep -q ' /cfg ' /proc/mounts || { echo "  No config area (/cfg): the setting could not be kept."; return; }
   . /opt/vf/portmode.sh; M=/run/ports.map; [ -s $M ] || M=/opt/bcm/ports.map
+  P=$(grep -v '^#' $M | awk 'NF {print $1}'); N=$(echo "$P" | wc -l); E=$(printf '\033')
+  # working copy: one word per port, in port order; S = what is saved now
+  S=""; for l in $P; do S="$S $(port_mode $l)"; done; W=$S; c=1; msg=""
+  nth() { echo $2 | cut -d' ' -f$1; }
+  draw() {
+    printf '%s[H%s[2J' "$E" "$E"
+    echo "  Port datapath                                                   applies at the next boot"
+    echo "  ----------------------------------------------------------------------------------------"
+    i=1; for l in $P; do
+      m=$(nth $i "$W"); o=$(nth $i "$S"); ch=" "; [ "$m" = "$o" ] || ch="*"
+      if [ $i = $c ]; then printf '  %s[7m> %-10s %-12s%s[0m %s\n' "$E" $l $m "$E" "$ch"; else printf '    %-10s %-12s %s\n' $l $m "$ch"; fi
+      i=$((i+1)); done
+    echo "  ----------------------------------------------------------------------------------------"
+    echo "  Up/Down move   Space switch this port   t all transparent   v all vf"
+    echo "  s save   q back                                * = changed, not saved yet"
+    echo "  vf: the port's own NIC (SR-IOV VF), no host CPU per frame. transparent: a virtio NIC fed by the"
+    echo "  host, passes LACP/LLDP/STP from any guest, costs host CPU. Guest NIC numbers stay the same."
+    [ -n "$msg" ] && printf '\n  %s\n' "$msg"; msg=""
+  }
+  save() { i=1; for l in $P; do port_mode_set $l $(nth $i "$W") || return 1; i=$((i+1)); done; S=$W; }
   while :; do
-    echo; echo "  Datapath per front port. vf: the port's own NIC (SR-IOV VF), no host CPU per frame; LACP/LLDP/STP"
-    echo "  leave the guest only if its ixgbevf driver allows it. transparent: a virtio NIC fed by the host; passes"
-    echo "  them from any guest, costs host CPU. Guest NIC numbers stay the same. Changes apply at the next boot."; echo
-    i=0; for l in $(grep -v '^#' $M | awk 'NF {print $1}'); do printf '  %2d) %-10s %s\n' $i $l $(port_mode $l); i=$((i+1)); done
-    printf '\n  Port number to switch, a) all vf, empty returns: '; read -r n
-    case $n in
-      "") return ;;
-      a|A) rm -f "$PORTS_CONF"; sync; echo "  All ports: vf." ;;
-      *[!0-9]*) echo "  Not a port number: $n" ;;
-      *) l=$(grep -v '^#' $M | awk -v n=$n 'NF && i++ == n {print $1}')
-         [ -n "$l" ] || { echo "  No port $n."; continue; }
-         [ "$(port_mode $l)" = vf ] && m=transparent || m=vf
-         port_mode_set $l $m && echo "  $l: $m (from the next boot, Admin -> 6)" ;;
+    draw; IFS= read -rsn1 k || return
+    # Esc alone = q; Esc [ A / Esc O A = up, ...B = down. One byte per read: busybox "read -n2 -t 1" waits
+    # for both bytes and never times out on a lone Esc.
+    if [ "$k" = "$E" ]; then k2=""; k3=""; IFS= read -rsn1 -t 1 k2
+      case $k2 in "["|O) IFS= read -rsn1 -t 1 k3;; esac
+      case $k2$k3 in "[A"|OA) k=up;; "[B"|OB) k=down;; "") k=q;; *) k="";; esac; fi
+    case $k in
+      up|k) [ $c -gt 1 ] && c=$((c-1));;
+      down|j) [ $c -lt $N ] && c=$((c+1));;
+      " ") m=$(nth $c "$W"); [ $m = vf ] && m=transparent || m=vf
+         W=$(i=1; for w in $W; do [ $i = $c ] && printf ' %s' $m || printf ' %s' $w; i=$((i+1)); done);;
+      t|T) W=$(for l in $P; do printf ' transparent'; done);;
+      v|V) W=$(for l in $P; do printf ' vf'; done);;
+      s|S) if save; then msg="Saved. Takes effect at the next boot (Admin -> 6)."; else msg="Could not save to /cfg."; fi;;
+      q|Q) [ "$W" = "$S" ] && { echo; return; }
+         printf '\n  Unsaved changes: s) save and leave, d) discard and leave, other key stays: '; IFS= read -rsn1 a; echo
+         case $a in s|S) save && echo "  Saved. Takes effect at the next boot (Admin -> 6)."; return;; d|D) return;; esac;;
     esac
   done; }
 
