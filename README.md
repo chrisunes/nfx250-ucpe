@@ -14,26 +14,69 @@ Not affiliated with Juniper Networks or AT&T. No vendor firmware, code, keys or 
 
 ## Status
 
-Working on real hardware today (development images):
+Working on one lab unit today (USB stick boot; details and evidence in [docs/TASKS.md](docs/TASKS.md)):
 
-- Native UEFI boot of our own kernel from USB, after the reversible Secure Boot unlock in
-  [docs/secure-boot-unlock.md](docs/secure-boot-unlock.md).
-- OpenBCM programs the BCM56063: all 12 copper ports, 2 SFP+ ports, both 10G-KR uplinks to the X552 NICs,
-  one QinQ S-tag per front port.
-- A VyOS guest under KVM sees **15 NICs: mgmt + one per front port**, and front-port traffic reaches it.
-  The guest's `eth0` is bridged with the box's mgmt port, so the guest is managed over the mgmt LAN with an
-  address of its own.
-- **VF datapath** (`NFX_DATAPATH=vf`): every front port is an X552 SR-IOV VF passed whole to the guest
-  (vfio-pci), the host keeps no interface for it. Jumbo 9000, customer C-tags, QinQ and guest VLAN
-  sub-interfaces (`vif`) pass; the guest NIC follows the front port's link.
-- All 14 front ports link, the two 1G SFP ports included; the port view shows link plus SFP identity and
-  live DOM (temperature, bias, Tx/Rx power) read over SFF-8472.
-- Serial console menu with a password-gated Admin menu (no default password; guest vCPUs/RAM, VM start/stop,
-  install, reboot); release images keep the console quiet and listen on no network port.
-- Install to the internal SSD ([docs/ssd-install.md](docs/ssd-install.md)), tested in QEMU; the USB stick
-  stays a recovery path.
+- **Boot.** Native UEFI boot of our own image from USB, after the reversible Secure Boot unlock in
+  [docs/secure-boot-unlock.md](docs/secure-boot-unlock.md). The image is one file, `BOOTX64.EFI`:
+  - kernel 6.12 with the CPU microcode built in;
+  - a read-only xz root;
+  - everything built by Buildroot (LTS, musl) from verified sources.
 
-Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B updates, hardening, more guests.
+  It is about 23 MB, dev and release builds alike (T10 took it from 36.7 to 25.5 MB, later tasks trimmed
+  it further, see [docs/image-size.md](docs/image-size.md)).
+- **Switch.** OpenBCM programs the BCM56063 at boot and then exits; the switch keeps forwarding without it.
+  Each front port has its own S-tag on the two 10G-KR uplinks to the X552 NICs.
+- **14 front ports**:
+  - `ge-0/0/0`..`9`: copper;
+  - `ge-0/0/10`/`11`: 1G SFP;
+  - `xe-0/0/12`/`13`: SFP+, 10G by default. A 1G module in a cage at boot sets that cage to 1000 Mb/s, and
+    changing between a 10G and a 1G module needs a reboot.
+
+  All of them link and pass traffic. The menu's port view shows link and speed, plus the SFP identity and
+  live DOM (temperature, bias, Tx/Rx power).
+- **Guest NICs.** A VyOS guest under KVM gets 15 NICs, in this order: `eth0`..`eth13` are the front ports
+  `ge-0/0/0`..`xe-0/0/13`, and `eth14` is mgmt (virtio, bridged with the box's mgmt port). The guest is
+  managed over the mgmt LAN with an address of its own.
+- **Per-port datapath** (R40, Admin → `p`, from the next boot). Each port is one of two kinds:
+  - **VF** (the default): an X552 SR-IOV VF passed whole to the guest. Line rate, no host CPU, and the
+    host keeps no interface for the port.
+  - **transparent**: a virtio NIC whose frames the host moves with `tc`, so LACP, LLDP and STP pass (see
+    below).
+
+  On both kinds the guest NIC follows the cable, and jumbo 9000, C-tags, guest VLAN sub-interfaces and guest
+  QinQ pass. Guest QinQ means two tags from the guest, three in the switch. On transparent ports `ethtool`
+  in the guest shows the port's speed and duplex. An optional read-only feed gives the guest the SFP data
+  (`guest/nfx-ports`, `ethtool -m` style).
+- **How the underlay uses mgmt.** The underlay itself has no address on mgmt in normal operation. Fetching a
+  guest image by URL (or an underlay upgrade) takes a DHCP address for that download only. The address is
+  dropped right after the download and again once the guest is up, so mgmt belongs to the guest. Dev images
+  may add a fixed address for key-only SSH.
+- **Console.** Serial console menu with a guided first-boot setup and a password-gated Admin menu (no default
+  password). Release images keep the console quiet and listen on no network port.
+- **Front LEDs.**
+  - Port LEDs show link and activity on copper, SFP and SFP+ ports, with no SDK running.
+  - SYS blinks while booting and goes steady once the switch and ports are up.
+  - ALM is red on a failed switch, port or VM start, and amber while no guest runs.
+  - MST is green while the guest runs, and blinks while its installer is attached.
+- **A/B underlay updates**, tested in QEMU and on the box's firmware variables:
+  - two read-only image slots on the internal disk, with config and VM storage (T80, T82);
+  - one-shot trial boots through UEFI `BootNext` (T81);
+  - an upgrader that writes only the inactive slot (T91);
+  - a health check that confirms the new slot or rolls back (T92);
+  - Admin `u`/`v` (T94).
+
+  Images are checked by sha256 only so far.
+- **SSD install.** Installing to the internal SSD ([docs/ssd-install.md](docs/ssd-install.md)) is prepared and
+  tested in QEMU, but **not yet run on the box** (T74). The USB stick stays a recovery path.
+- **Other guests.** OPNsense and RouterOS CHR also boot with all 14 VFs (T45).
+
+Open (see [docs/TASKS.md](docs/TASKS.md)):
+- signed images: Secure Boot signing and refusing unsigned upgrades (T90, T93), owner keys on the unit (T95);
+- a smaller VMM to replace QEMU (T100);
+- a reproducible image (T117);
+- on a 100 Mb/s link the copper link LED goes dark after a while (T111);
+- the front mode button and the SPD/DX/EN lamps are not used yet (T118);
+- hardening status: [docs/hardening.md](docs/hardening.md).
 
 ## Known limitations
 
@@ -45,8 +88,9 @@ Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B update
     Every frame passes, from any guest: an LACP bond across two such ports negotiates, LLDP sees its
     neighbours, C-tags, QinQ and jumbo frames pass (T38). `ethtool` in the guest shows the port's speed and
     its link follows the cable. The cost is host CPU: at 1 Gbit/s through the host in both directions, about
-    two thirds of one of the 8 host threads. While any port is transparent, guest QinQ (an outer 0x88a8 tag)
-    on the VF ports does not work: the switch takes that tag as the port's own;
+    two thirds of one of the 8 host threads. **While any port is transparent, guest QinQ (an outer 0x88a8
+    tag) on the VF ports does not work**: the uplinks then also parse 0x88a8 and switch the frame by that tag.
+    Guest QinQ on the transparent ports themselves, and on VF ports while no port is transparent, works;
   - or run a guest kernel whose `ixgbevf` carries
     [build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch](build/buildroot-ext/board/nfx250/patches/linux/0003-ixgbevf-allow-link-local.patch)
     and boot it with `ixgbevf.allow_link_local=1`. This means patching the router OS's kernel, on every
@@ -60,9 +104,9 @@ Planned (see [docs/TASKS.md](docs/TASKS.md)): Buildroot image, signed A/B update
 ```
 front ports (14) ──► BCM56063 ── S-tag per port ──► 2× 10G-KR ──► X552 (host)
                                                         │
-                       underlay: OpenBCM + KVM ─────────┤ one bridge/VF per port
+                       underlay: OpenBCM + KVM ─────────┤ one VF (or transparent virtio) per port
                                                         ▼
-                                     guest router OS: one NIC per front port
+                     guest router OS: eth0..eth13 = front ports, eth14 = mgmt
 ```
 
 ## Build
@@ -72,8 +116,12 @@ On Ubuntu (WSL works):
 ```sh
 sudo apt install build-essential bc flex bison libelf-dev libssl-dev git wget cpio busybox-static \
   meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign gpgv
-build/build.sh                      # -> ~/nfx-build/BOOTX64.EFI, then a QEMU boot test
+build/build.sh                      # Buildroot builds everything -> ~/nfx-build/BOOTX64.EFI, then a QEMU boot test
+NFX_DATAPATH=vf build/build.sh      # boot into the per-port VF datapath (the mode the box is tested with)
 ```
+
+Buildroot also needs its own host tools (`rsync`, `unzip`, `file`, `perl`, `python3`, …; see the Buildroot
+manual). The first build takes a while; later ones reuse its output (ccache).
 
 Dev image with key-only SSH on the mgmt port (never for production):
 
@@ -91,7 +139,8 @@ disk. It can be put off to the next boot and run again from Admin. After that th
 `1` guest console (Ctrl-X returns), `2` port status and optics, `3` Admin, `4` underlay log, `q` lock. Admin
 asks for the password and offers (re)start/stop of the VM, VM hardware (vCPUs, threads per core, RAM, optics
 feed; kept in `/cfg`), install to the on-board disk, password change, reboot/power off, a recovery root shell,
-port discovery, a guest image by URL (`g`) and the setup again. Dev builds
+port discovery, a guest image by URL (`g`), the per-port datapath (`p`: VF or transparent), underlay upgrade
+and slot view (`u`, `v`; only when installed on the disk) and the setup again. Dev builds
 also show `d`, a root shell without password. The underlay starts an installed guest at boot by itself.
 
 Get the guest image one of two ways:
@@ -108,7 +157,7 @@ Then on the underlay
 (Admin → recovery root shell, menu `d` on a dev build, or SSH on a dev build):
 
 ```sh
-/opt/vm/vm-up.sh            # VyOS VM, mgmt + one NIC per front port (its VF, or virtio on a bridge)
+/opt/vm/vm-up.sh            # VyOS VM: eth0..eth13 = front ports (VF or transparent virtio), eth14 = mgmt
 /opt/vm/console.sh          # guest serial console; Ctrl-X detaches, the VM keeps running
 /opt/vm/vm-down.sh          # clean shutdown (ACPI power button), kills QEMU only after a timeout
 ```
