@@ -55,6 +55,9 @@ if [ -n "${NFX_DEV_SSH_PUBKEY:-}" ]; then
   chmod 700 "$R/root" "$R/root/.ssh"; chmod 600 "$R/root/.ssh/authorized_keys"
 fi
 libs "$R/opt/bcm/bcm.user" "$R/opt/vf/ip" "$R/opt/vf/tc" "$R/sbin/flashrom" $(ls "$R/bin/dropbearmulti" 2>/dev/null)
+# QEMU's libraries that /lib already holds (same bytes) become links to them: one copy of each
+for l in "$R"/opt/qemu/lib/*; do [ -L "$l" ] && continue; b=/lib/$(basename "$l")
+  if cmp -s "$l" "$R$b"; then ln -sf "$b" "$l"; echo "opt/qemu/lib/$(basename "$l") -> $b"; fi; done
 echo "libraries in /lib: $(ls "$R/lib" | tr '\n' ' ')"
 # R23: the root above becomes a read-only squashfs; the initramfs holds only it, busybox and stage1-init
 mksquashfs "$R" "$NFX_BUILD/root.sqfs" -comp xz -all-root -noappend -no-xattrs -mkfs-time 0 -all-time 0 -quiet -no-progress
