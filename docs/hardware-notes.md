@@ -111,7 +111,10 @@ Nothing here is copied from vendor firmware or software.
     (T65, traffic between the two over a DAC).
   - **LED selector codes** (RDB `0x01d`/`0x01e`, one nibble per LED, as in Linux `brcmphy.h`): 0 = LINKSPD[1],
     1 = LINKSPD[2], 3 = activity, 4 = full duplex, 6 = interrupt, E = off, F = on. LINKSPD[2:1] are low = on:
-    00 = 1000, 01 = 100, 10 = 10, 11 = no link, so LINKSPD[1] alone is dark at 100 Mb/s (T111). Copper
+    00 = 1000, 01 = 100, 10 = 10, 11 = no link, so LINKSPD[1] alone is dark at 100 Mb/s. No code means "link at any speed"; T111 sets the left LED per
+    port from the aux status summary (RDB `0x009`, bit 2 link, bits 8-10 speed: 7/6 = 1000 full/half, 5/3 = 100,
+    2/1 = 10). Code A = multicolor 1, chosen in RDB `0x034` bits 3-0 (`0x0000` at boot): 5 = on, 6 = alternate
+    (blinks), 7 = flash did not blink (flash rate RDB `0x035` = `0x01c1`, LED control `0x019` = `0x2408`). Copper
     ge-0/0/0..7 (BCM54282): left = LED1, right = LED3, boot values `0x01d` = `0x3410`, `0x01e` = `0x3863`.
     The mode views (T118, `pled.sh`) change only these nibbles; checked on the box with the owner watching.
   - The LED program reads its view from data RAM bytes `0xF0` (view) and `0xF1`/`0xF2` (xe-0/0/12/13 flags:

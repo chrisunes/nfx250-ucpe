@@ -49,6 +49,7 @@ while :; do
       d=$(( $(cat $f.d 2>/dev/null || echo 0) + 1 )); echo $d > $f.d; [ $d -lt $n ] && continue
     fi
     rm -f $f.d
+    [ "$s" != "$old" ] && case $name in ge-0/0/[0-9]) LC=1;; esac   # T111: copper left LED follows the speed
     [ "$s" = "$old" ] && continue
     if [ -z "$old" ] && [ $s = up ]; then echo up > $f; continue; fi   # VFs and virtio NICs start up
     if [ "$mode" = transparent ]; then
@@ -61,6 +62,7 @@ while :; do
   done
   # T118: a port LED view set with `pled.sh 1-3` goes back to default 60 s later. The front mode button is not
   # read: no reliable input for it has been found (hardware-notes.md, T120).
+  [ -n "$LC" ] && { LC=""; /opt/bcm/pled.sh link; }
   [ -e /run/pled.view ] && /opt/bcm/pled.sh tick
   sleep 1
 done
