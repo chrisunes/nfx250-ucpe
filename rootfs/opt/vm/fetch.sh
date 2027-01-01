@@ -3,7 +3,7 @@
 #   fetch.sh <url> <sha256> [--start]
 # The kind comes from the content: an ISO (installer, attached while the guest disk is not installed yet) or a
 # qcow2 disk image (becomes vyos.qcow2; refused while an installed guest disk is there). Guest OS: VyOS only.
-# The underlay takes a mgmt address by DHCP for the download (dhcp.sh) and drops it again afterwards; with
+# The underlay takes a mgmt address for the download (mgmt.sh, T125) and gives it back afterwards; with
 # --start the guest is started and vm-up.sh drops it. TLS certificates are not checked (busybox wget), so the
 # sha256 is what makes the image trustworthy, and it is required. URL, sha256 and kind are kept in
 # /cfg/guest.conf. NFX_GUEST_DIR overrides the guest directory (tests).
@@ -20,9 +20,9 @@ elif grep -q ' /mnt/usb ' /proc/mounts; then D=/mnt/usb/vyos
 else die "no guest storage (neither /vm nor the boot stick)"; fi
 mkdir -p $D || die "cannot write $D"
 T=$D/download.part
-trap 'rm -f $T; /opt/vm/dhcp.sh off > /dev/null' EXIT
+trap 'rm -f $T; /opt/vm/mgmt.sh down download > /dev/null' EXIT
 
-/opt/vm/dhcp.sh on || ip route | grep -q '^default' || die "no network on the mgmt port"
+/opt/vm/mgmt.sh up download || ip route | grep -q '^default' || die "no network on the mgmt port"
 log "downloading $URL to $D ($(df -m $D | awk 'NR==2 {print $4}') MB free)"
 wget -T 30 -O $T "$URL" 2>&1 | tr '\r' '\n' | tail -1 || true
 [ -s $T ] || die "download failed"
@@ -47,6 +47,6 @@ mv $T $F && sync || die "cannot store $F"
 [ -d /cfg ] && printf 'GUEST_OS=vyos\nGUEST_KIND=%s\nGUEST_URL=%s\nGUEST_SHA256=%s\n' $KIND "$URL" $SUM > /cfg/guest.conf.new \
   && mv /cfg/guest.conf.new /cfg/guest.conf
 log "guest image ready: $F ($KIND, sha256 verified)"
-/opt/vm/dhcp.sh off
+/opt/vm/mgmt.sh down download
 [ "$START" = --start ] && exec /opt/vm/vm-up.sh
 exit 0

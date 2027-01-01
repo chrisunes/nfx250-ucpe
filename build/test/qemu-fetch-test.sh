@@ -3,7 +3,10 @@
 # as the mgmt LAN (it has a DHCP server; the build host is 10.0.2.2 there and serves a small test "ISO" over HTTP).
 # In the dev shell the mgmt bridge is made as /init makes it for the I210, then fetch.sh must: take an address
 # by DHCP, download, accept the right sha256 and refuse a wrong one, record /cfg/guest.conf, and leave the
-# underlay with no mgmt address and no DNS servers afterwards.
+# underlay with no mgmt address and no DNS servers afterwards. mgmt.sh (T125): no address before anyone holds
+# it, the address stays while one of two holders is left (udhcpc running), goes with the last one (udhcpc
+# gone); a bad static setting is refused, a static address with gateway and DNS works for a download and goes
+# away again.
 # Needs: qemu-system-x86 ovmf python3.
 set -uo pipefail
 E=$NFX_BUILD/fetch-test; rm -rf "$E"; mkdir -p "$E/stick/EFI/BOOT" "$E/stick/nfx-config" "$E/www"
@@ -57,17 +60,23 @@ send|d
 wait|'exit' returns to the menu
 send|brctl addbr mgmt; brctl addif mgmt eth0; ip link set eth0 up; ip link set mgmt up; sleep 2; echo B\$((1+1))B
 wait|B2B
-send|/opt/vm/dhcp.sh on; sed 's/^/R1 /' /run/resolv.conf; ip route | sed 's/^/R2 /'; /opt/vm/dhcp.sh off; echo "R3 inet=\$(ip addr show mgmt | grep -c 'inet ') dns=\$(ls /run/resolv.conf 2>/dev/null | wc -l)"; echo B\$((2+1))B
+send|echo "R0 inet=\$(ip addr show mgmt | grep -c 'inet ')"; M=/opt/vm/mgmt.sh; \$M up t1; sed 's/^/R1 /' /run/resolv.conf; ip route | sed 's/^/R2 /'; \$M up t2; \$M down t1; echo "R4 inet=\$(ip addr show mgmt | grep -c 'inet ') udhcpc=\$(ps | grep -c '[u]dhcpc') held=\$(cat /run/mgmt.holders)"; \$M down t2; echo "R3 inet=\$(ip addr show mgmt | grep -c 'inet ') dns=\$(ls /run/resolv.conf 2>/dev/null | wc -l) udhcpc=\$(ps | grep -c '[u]dhcpc')"; echo B\$((2+1))B
 wait|B3B
 send|$G $F $U $BAD; echo "BADRC=\$? files=\$(ls /run/gt | wc -l)"; echo B\$((3+1))B
 wait|B4B
 send|$G $F $U $SUM; echo "GOODRC=\$?"; ls /run/gt | sed 's/^/F /'; sed 's/^/C /' /cfg/guest.conf; echo "AFTER inet=\$(ip addr show mgmt | grep -c 'inet ') dns=\$(ls /run/resolv.conf 2>/dev/null | wc -l) route=\$(ip route | grep -c default)"; echo B\$((4+1))B
 wait|B5B
+send|M=/opt/vm/mgmt.sh; \$M set static 300.1.1.1/24 >/dev/null; echo "S0 rc=\$?"; \$M set static 10.0.2.50/24 10.0.2.2 10.0.2.3; echo "S1 rc=\$?"; \$M up st; echo "S2 \$(ip addr show mgmt | grep -o 'inet [0-9./]*') | \$(ip route | grep default | cut -d' ' -f1-3) | \$(cat /run/resolv.conf)"; wget -q -O /dev/null http://10.0.2.2:$PORT/test.iso; echo "S3 rc=\$?"; \$M status | sed 's/^/S5 /'; \$M down st; echo "S4 inet=\$(ip addr show mgmt | grep -c 'inet ') dns=\$(ls /run/resolv.conf 2>/dev/null | wc -l)"; \$M set dhcp; echo B\$((5+1))B
+wait|B6B
 EOF
 rc=$?; kill $QP $HP 2>/dev/null; wait $QP $HP 2>/dev/null
 L=$(tr -d '\r' < "$E/serial.log")
-echo "$L" | grep -a -E '^(R[123]|BADRC|GOODRC|F|C|AFTER) |^nfx-vm: (mgmt|fetch|guest image|downloading)' | grep -v 'echo'
-[ $rc = 0 ] && echo "$L" | grep -aq '^R1 nameserver ' && echo "$L" | grep -aq '^R2 default via ' && echo "$L" | grep -aq '^R3 inet=0 dns=0' \
+echo "$L" | grep -a -E '^(R[0-4]|S[0-5]|BADRC|GOODRC|F|C|AFTER) |^nfx-(vm|mgmt): ' | grep -v 'echo'
+[ $rc = 0 ] && echo "$L" | grep -aq '^R0 inet=0' && echo "$L" | grep -aq '^R1 nameserver ' && echo "$L" | grep -aq '^R2 default via ' \
+  && echo "$L" | grep -aq '^R4 inet=1 udhcpc=1 held=t2' && echo "$L" | grep -aq '^R3 inet=0 dns=0 udhcpc=0' \
+  && echo "$L" | grep -aq '^S0 rc=1' && echo "$L" | grep -aq '^S1 rc=0' \
+  && echo "$L" | grep -aq '^S2 inet 10.0.2.50/24 | default via 10.0.2.2 | nameserver 10.0.2.3' && echo "$L" | grep -aq '^S3 rc=0' \
+  && echo "$L" | grep -aq '^S5 mode static 10.0.2.50/24; address 10.0.2.50/24; held by: st' && echo "$L" | grep -aq '^S4 inet=0 dns=0' \
   && echo "$L" | grep -aq 'sha256 does not match' && echo "$L" | grep -aq '^BADRC=1 files=0' \
   && echo "$L" | grep -aq '^GOODRC=0' && echo "$L" | grep -aq '^F test.iso' && echo "$L" | grep -aq "^C GUEST_SHA256=$SUM" \
   && echo "$L" | grep -aq '^C GUEST_KIND=iso' && echo "$L" | grep -aq '^AFTER inet=0 dns=0 route=0' \

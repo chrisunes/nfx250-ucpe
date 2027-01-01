@@ -167,5 +167,5 @@ i=0; PTS=""; while [ -z "$PTS" ] && [ $i -lt 50 ]; do   # QEMU may print it just
 [ -n "$PTS" ] && ln -sf $PTS /run/vyos-console && stty -F $PTS raw -echo || log "guest console pty not found"
 log "VyOS VM started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
 /opt/bcm/fled.sh guest   # MST on (T66)
-# the guest is up: a mgmt address the underlay took for a download (dhcp.sh, T40) goes away again
-/opt/vm/dhcp.sh off > /dev/null
+# the guest is up: a mgmt address the underlay held for a guest download (mgmt.sh, T40) is given back
+/opt/vm/mgmt.sh down download > /dev/null

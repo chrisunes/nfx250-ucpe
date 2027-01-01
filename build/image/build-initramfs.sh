@@ -13,7 +13,7 @@ for a in $("$R/bin/busybox" --list-full); do [ -e "$R/$a" ] || ln -s /bin/busybo
 cp "$REPO/rootfs/init" "$R/init"; chmod 755 "$R/init"
 cp "$REPO/rootfs/inittab" "$R/etc/inittab"
 printf 'root:x:0:0:root:/root:/bin/sh\n' > "$R/etc/passwd"; printf 'root:*:0:\n' > "$R/etc/group"; printf '/bin/sh\n' > "$R/etc/shells"
-ln -s /run/resolv.conf "$R/etc/resolv.conf"   # DNS only while a guest image is downloaded (dhcp.sh, T40)
+ln -s /run/resolv.conf "$R/etc/resolv.conf"   # DNS only while a guest image is downloaded (mgmt.sh, T40, T125)
 
 # musl: one libc for every dynamic program (also QEMU's, below); the loader is libc itself
 cp -L "$T/lib/libc.so" "$R/lib/libc.so"; ln -s libc.so "$R/lib/ld-musl-x86_64.so.1"

@@ -51,6 +51,22 @@ fetch_ui() {
   printf '  Its sha256 (64 hex digits, from the download page): '; read -r h
   /opt/vm/fetch.sh "$u" "$h"; }
 
+# the underlay's own mgmt address (T125): only while a download, an upgrade or SSH holds it; DHCP or static
+net_ui() {
+  echo "  The underlay has an address on the mgmt port only while a download, an upgrade or SSH needs it."
+  echo "  Now: $(/opt/vm/mgmt.sh status)"
+  printf '  d) DHCP  s) static  empty keeps it: '; read -r m
+  case $m in
+    d|D) /opt/vm/mgmt.sh set dhcp && echo "  Saved: DHCP.";;
+    s|S) printf '  Address/prefix (e.g. 192.0.2.10/24): '; read -r a
+         printf '  Gateway (empty: none): '; read -r g
+         printf '  DNS servers, up to 3, space separated (empty: none): '; read -r d
+         # shellcheck disable=SC2086
+         /opt/vm/mgmt.sh set static "$a" "${g:--}" $d && echo "  Saved: static $a." || echo "  Refused: nothing changed.";;
+    *) return;;
+  esac
+  echo "  Used the next time the address is taken."; }
+
 # underlay A/B slots (T94, R36): what runs, what each slot holds, the last trial result
 slots_ui() {
   c=$(/opt/install/slot.sh current)
@@ -173,7 +189,7 @@ setup() {
 }
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  n) Underlay mgmt address (DHCP or static)\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -186,6 +202,7 @@ admin_menu() {
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
       9) /opt/menu/discover.sh ;;
       g|G) fetch_ui ;;
+      n|N) net_ui ;;
       p|P) ports_ui ;;
       u|U) upgrade_ui ;;
       v|V) slots_ui ;;

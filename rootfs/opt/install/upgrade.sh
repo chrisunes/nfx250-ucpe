@@ -3,7 +3,7 @@
 # docs/ab-layout.md). The running slot and NFXESP are never written; the trial boot confirms or rolls back
 # by itself (slot.sh, T92).
 #   upgrade.sh <url|file> <sha256> [--version <text>] [--no-reboot]
-# A URL (http/https) is fetched over the mgmt port with a DHCP address held only for the download (dhcp.sh,
+# A URL (http/https) is fetched over the mgmt port with an address held only for the download (mgmt.sh,
 # as for guest images, T40). The image must match <sha256> (busybox checks no TLS certificates) and be an EFI
 # executable. Signature check: T93 (owner-signed images, T90); until then the sha256 is the only check.
 # Steps: verify -> write <inactive>/EFI/nfx/nfx.efi.new, sync, verify, rename; version + sha256 -> check that
@@ -23,13 +23,13 @@ C=$($S current); [ "$C" = A ] || [ "$C" = B ] || die "this underlay runs from th
 [ "$C" = A ] && T=B || T=A
 PT=$(findfs LABEL=NFX$T) || die "no partition NFX$T"; PC=$(findfs LABEL=NFX$C) || die "no partition NFX$C"
 M=/run/upgrade; mkdir -p $M/t $M/c; I=$M/image.efi
-trap 'rm -f $I; umount $M/t $M/c 2>/dev/null; /opt/vm/dhcp.sh off > /dev/null' EXIT
+trap 'rm -f $I; umount $M/t $M/c 2>/dev/null; /opt/vm/mgmt.sh down upgrade > /dev/null' EXIT
 
 case $SRC in
   http://?*|https://?*)
     case $SRC in *[!A-Za-z0-9:/._~%?=\&+@-]*) die "the URL has characters this does not accept";; esac
-    /opt/vm/dhcp.sh on || ip route | grep -q '^default' || die "no network on the mgmt port"
-    log "downloading $SRC"; wget -T 30 -O $I "$SRC" 2>&1 | tr '\r' '\n' | tail -1; /opt/vm/dhcp.sh off > /dev/null;;
+    /opt/vm/mgmt.sh up upgrade || ip route | grep -q '^default' || die "no network on the mgmt port"
+    log "downloading $SRC"; wget -T 30 -O $I "$SRC" 2>&1 | tr '\r' '\n' | tail -1; /opt/vm/mgmt.sh down upgrade > /dev/null;;
   *) [ -f "$SRC" ] || die "no file $SRC"; cp "$SRC" $I || die "cannot read $SRC";;
 esac
 [ -s $I ] || die "no image"

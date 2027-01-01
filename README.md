@@ -165,11 +165,17 @@ See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-in
 | `8` | recovery root shell |
 | `9` | port discovery |
 | `g` | guest image by URL |
+| `n` | the underlay's mgmt address: DHCP (default) or static address, gateway and DNS |
 | `p` | port datapath: a screen to set each port, or all of them, to VF or transparent |
 | `u` / `v` | upgrade the underlay / show both slots and their state (the upgrade needs an SSD install and refuses when booted from the stick) |
 | `s` | first-boot setup again |
 
 Changes to the port datapath take effect at the next boot.
+
+**The underlay has no IP address of its own** unless something needs one. A guest download or an underlay
+upgrade by URL takes an address on the mgmt port for as long as it runs and gives it back; while nothing holds
+it, the underlay sends nothing from that port. The address comes by DHCP (renewed while held, released
+afterwards) or is a static one set under Admin → `n`.
 
 **Port datapath screen** (Admin → `p`):
 

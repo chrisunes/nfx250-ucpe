@@ -153,9 +153,35 @@ send|p
 wait|Port datapath
 key|q
 wait|b) Back
+send|n
+wait|empty keeps it:
+send|s
+wait|Address/prefix
+send|192.0.2.999/24
+wait|Gateway
+send|
+wait|DNS servers
+send|
+wait|Refused: nothing changed.
+wait|b) Back
+send|n
+wait|empty keeps it:
+send|s
+wait|Address/prefix
+send|192.0.2.10/24
+wait|Gateway
+send|192.0.2.1
+wait|DNS servers
+send|192.0.2.53 198.51.100.53
+wait|Saved: static 192.0.2.10/24.
+wait|b) Back
+send|n
+wait|Now: mode static 192.0.2.10/24; address none; held by: nobody
+send|
+wait|b) Back
 send|8
 wait|returns to the menu
-send|cat /cfg/ports.conf; echo PORTS-DONE
+send|cat /cfg/ports.conf; echo PORTS-DONE; sed 's/^/MC /' /cfg/mgmt.conf; ip addr show mgmt 2>/dev/null | grep -c 'inet ' | sed 's/^/MI /'
 wait|PORTS-DONE
 send|exit
 wait|b) Back
@@ -169,4 +195,7 @@ grep -aq "$PW" "$E/a.log" && { echo "FAIL: password echoed on the console"; exit
 [ $r1 = 0 ] && [ $r2 = 0 ] && grep -aq 'Refused: RAM must be' "$E/a.log" && grep -aq 'VM_MEM_MB=1024' "$E/a.log" && grep -aq 'VM_OPTICS_FEED=1' "$E/a.log" && ! grep -aq 'first-boot setup' "$E/b.log" \
   && grep -aq 'Guest now: 2 vCPUs (1 thread(s) per core), 1024 MB RAM' "$E/b.log" \
   && [ "$(tr -d '\r' < "$E/b.log" | grep -a -c '^ge-0/0/2 transparent$')" = 1 ] \
-  && [ "$(tr -d '\r' < "$E/b.log" | sed -n '/cat \/cfg\/ports.conf/,/PORTS-DONE/p' | grep -a -c ' transparent$')" = 1 ] && echo PASS || { echo FAIL; exit 1; }
+  && [ "$(tr -d '\r' < "$E/b.log" | sed -n '/cat \/cfg\/ports.conf/,/PORTS-DONE/p' | grep -a -c ' transparent$')" = 1 ] \
+  && tr -d '\r' < "$E/b.log" | grep -aq '^MC MGMT_MODE=static' && tr -d '\r' < "$E/b.log" | grep -aq '^MC MGMT_ADDR=192.0.2.10/24' \
+  && tr -d '\r' < "$E/b.log" | grep -aq '^MC MGMT_GW=192.0.2.1' && tr -d '\r' < "$E/b.log" | grep -aq '^MC MGMT_DNS=192.0.2.53 198.51.100.53' \
+  && ! tr -d '\r' < "$E/b.log" | grep -aq '^MI [1-9]' && echo PASS || { echo FAIL; exit 1; }
