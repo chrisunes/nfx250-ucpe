@@ -30,7 +30,7 @@ git tag v1.0 && git push origin v1.0      # v1.0-rc1 (with a hyphen) becomes a p
 
 On GitHub the compiler cache is kept between runs: a run on `main` saves it, and every later run, tags included,
 starts from it. GitHub drops a cache nobody has used for 7 days, so run the workflow on `main` once before a tag if it has
-been a while. Cached or not, the same commit gives the same image, byte for byte (checked locally, T132).
+been a while. The cache should not change the image: two local builds, the second mostly from the cache, were identical (T132).
 
 Without `/dev/kvm` in the container the boot test uses emulation, which is slower but checks the same things.
 
