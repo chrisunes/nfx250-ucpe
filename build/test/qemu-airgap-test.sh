@@ -1,7 +1,8 @@
 #!/bin/bash
 # Air-gap test (T127, R20): boot $NFX_BUILD/BOOTX64.EFI, a RELEASE build (no dev marker), under OVMF with the
 # mgmt NIC at 0000:08:00.0 (behind the 8th PCIe root port, where /init looks for the I210) on QEMU user
-# networking, and capture every frame on that link (filter-dump). The NIC has no option ROM, so the firmware
+# networking, and capture every frame on that link (filter-dump). A frame counts as the underlay's when it does
+# not come from QEMU's user network (52:55:0a:00:.., 52:56:00:00:.. for its IPv6 RAs): /init gives the port a MAC of its own (T131). The NIC has no option ROM, so the firmware
 # cannot send either. Checked, driving only the console menu as an owner would:
 #   1. from power-on until 60 s after the menu is up: no frame from the underlay's MAC;
 #   2. Admin -> 8 (root shell): no IPv4 address but loopback, no IPv6 address, no TCP/UDP/Unix listener;
@@ -31,6 +32,7 @@ cat > "$E/drive.py" <<'PY'
 import socket, subprocess, sys, threading, time
 sock, log, hlog, T, pcap = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
 mac = bytes.fromhex(sys.argv[6].replace(':', ''))
+SLIRP = (bytes.fromhex('52550a00'), bytes.fromhex('52560000'))   # QEMU's user network (IPv4 and IPv6 side)
 for _ in range(100):
     try: s = socket.socket(socket.AF_UNIX); s.connect(sock); break
     except OSError: time.sleep(0.2)
@@ -57,7 +59,7 @@ for line in sys.stdin.read().splitlines():
     elif kind == 'mark':   # frames from the underlay's MAC in the capture so far (QEMU writes each frame at once)
         time.sleep(1); d = open(pcap, 'rb').read(); o = 24; own = 0
         while o + 16 <= len(d):
-            incl = int.from_bytes(d[o+8:o+12], 'little'); own += d[o+22:o+28] == mac; o += 16 + incl
+            incl = int.from_bytes(d[o+8:o+12], 'little'); own += d[o+22:o+26] not in SLIRP; o += 16 + incl
         hout.write(f'MARK {arg} {own}\n')
     elif kind == 'host':
         tag, _, cmd = arg.partition('|')
@@ -147,7 +149,7 @@ m = {l.split()[1]: int(l.split()[2]) for l in open(hlog) if l.startswith('MARK '
 d = open(pcap, 'rb').read(); o = 24; own = tot = 0; types = set()
 while o + 16 <= len(d):
     incl = int.from_bytes(d[o+8:o+12], 'little'); p = d[o+16:o+16+incl]; o += 16 + incl; tot += 1
-    if p[6:12] == mac: own += 1; types.add(p[12:14].hex())
+    if p[6:10] not in (bytes.fromhex('52550a00'), bytes.fromhex('52560000')): own += 1; types.add(p[12:14].hex())
 print(f"W1 own={m['w1end']}")
 print(f"ON own={m['onend'] - m['onstart']}")
 print(f"W2 own={m['w2end'] - m['w2start']}")

@@ -55,12 +55,11 @@ tp_up() {   # <index> <PF netdev> <S-tag>
     action mirred egress redirect dev $2
 }
 
-# Locally administered VF MACs, unique per unit: <unitmac.sh prefix>:<index> (T130)
-B=$(/opt/vf/unitmac.sh)
+# VF MACs: the unit's own MAC block, base + index, or a per-unit hash where there is none (unitmac.sh, T131)
 : > /run/nfx-ports; i=0
 echo "$MAP" | while read name stag pf vf; do
   if [ $pf = A ]; then dev=$UA; pci=$PA; else dev=$UB; pci=$PB; fi
-  mac=$(printf '%s:%02x' "$B" $i); m=$(port_mode $name)
+  mac=$(/opt/vf/unitmac.sh $i); m=$(port_mode $name)
   if [ $m = transparent ]; then
     # the VF stays unused, its link off; the guest NIC gets the same MAC as the VF would have had
     $IP link set $dev vf $vf state disable; tp_up $i $dev $stag || { log "transparent setup failed for $name"; /opt/bcm/fled.sh alm major; }

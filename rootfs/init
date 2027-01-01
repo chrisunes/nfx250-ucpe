@@ -84,7 +84,8 @@ grep -q nfx.test=qemu /proc/cmdline && { MG=eth0; IP=10.0.2.15/24; }
 if [ -n "$MG" ]; then
   brctl addbr mgmt; echo 0 > /sys/class/net/mgmt/bridge/stp_state
   echo 0 > /sys/class/net/mgmt/bridge/forward_delay   # forward at once (default 15 s)
-  ip link set mgmt address "$(cat /sys/class/net/$MG/address)"
+  # the I210 reads a placeholder MAC, the same on every unit: use one of the unit's own (unitmac.sh, T131)
+  UM=$(/opt/vf/unitmac.sh 0x30); ip link set "$MG" address $UM; ip link set mgmt address $UM
   brctl addif mgmt "$MG"; ip link set "$MG" up; ip link set mgmt up
   log "mgmt bridge: $MG"
 fi

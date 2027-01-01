@@ -388,10 +388,15 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   enable and the VLAN filter (VFTA/VLVF) and ixgbe does not notice; a link down/up restores TX but not the
   filter. `echo 1 > sriov_numvfs; echo 0 > sriov_numvfs` forces a full reinit and restores both.
 - No NIC on this board has a programmed MAC under Linux: the X552 ports and the I210 all read as an Intel
-  OUI or a placeholder with zero low bytes (the unit MACs are not in the NICs). VF MACs are
-  `02:4e:` + 3 bytes of md5(DMI product UUID and serial) + the port index (T32); the UUID is unit-specific.
-  Every guest MAC uses that prefix (`rootfs/opt/vf/unitmac.sh`, T130): the ports `00`..`0d`, the guest's mgmt
-  NIC `20`. Before T130 the mgmt NIC and the bridge datapath had fixed MACs, the same on every unit.
+  OUI with the low three bytes `00:00:00`, the same on every unit (the unit MACs are not in the NICs).
+- **Unit MAC block (T131).** The board ID EEPROM holds the unit's MAC block. Test: read the 128 bytes of the
+  EEPROM on I2C bus 0 at `0x59` (SMBus byte reads; busybox `i2cget` takes the register number in hex) and the
+  FPGA's copy at `0xfc800100` (`devmem … 8`), and search both for the MAC on the chassis label. On the lab unit
+  it sits at byte 56 in both; bytes 54-55 read `0x0100` (256), taken as the size of the block. The FPGA's
+  second copy at `0x200` holds it at byte 17. `rootfs/opt/vf/unitmac.sh` uses base + index when the two
+  copies agree (ports `00`..`0d`, the guest's mgmt NIC `20`, the underlay's I210 `30`), else a per-unit hash
+  `02:4e:` + 3 bytes of md5(DMI UUID and serial) + index (the VF scheme of T32; T130 put the guest's mgmt NIC
+  and the bridge datapath on it, which had fixed MACs before). Never record the values.
 - VFIO passthrough of the VFs works with the stock options (`intel_iommu=on iommu=pt`): every VF sits in
   its own IOMMU group; the guest drives it with ixgbevf (T32).
 - Loop tests leave learned test MACs on the wrong ports (`l2 show`); clear them (`l2 clear MACaddress=…`)

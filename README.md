@@ -184,7 +184,8 @@ stays on after a reboot (the default is until the next reboot) and after how man
 key-only: no passwords, no port or stream forwarding, and a login opens this same menu (`q` logs out), so the
 root shell still needs the admin password. Keys live in `/cfg/ssh/authorized_keys`; add one by pasting it, or
 from a URL such as `https://github.com/<user>.keys`. The download is not certificate-checked, so the menu shows
-each key's SHA256 fingerprint (as `ssh-keygen -l` prints it) and stores only the ones you accept. The host key
+each key's SHA256 fingerprint (as `ssh-keygen -l` prints it) and stores only the ones you accept. Check it against `ssh-keygen -l -f <your key>.pub` also when you paste a key: a paste over
+the serial console can lose characters. The host key
 is made the first time SSH is turned on and kept in `/cfg/ssh`. Turning SSH off, or the timeout, ends the
 sessions and gives the address back.
 
@@ -224,7 +225,7 @@ another 10 % (110 % against 123 %). With a mix of VF and transparent ports it ca
 
 ## Known limitations
 
-- **Upgrading from before T130:** the guest's mgmt NIC (eth14) gets a MAC of its own per unit, so it takes a new DHCP lease once; if your guest config pins eth14 with `hw-id`, update it.
+- **Upgrading from before T131:** the guest's NICs and the underlay's mgmt port now use the unit's own MACs (the block that starts at the MAC on the chassis label; a per-unit locally administered MAC where the block cannot be read), so each takes a new DHCP lease once, the WAN ports included; if your guest config pins interfaces with `hw-id`, update it.
 - **LACP, LLDP, STP and 802.1X from the guest need a transparent port.** On a VF port the guest can receive
   these frames (destination `01:80:c2:00:00:0x`) but cannot send them. The NIC and the switch pass them; the
   guest's `ixgbevf` driver drops them on purpose. Two ways around this:
