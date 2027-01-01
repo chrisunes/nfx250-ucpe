@@ -177,10 +177,11 @@ Changes to the port datapath take effect at the next boot.
 same ports. Choosing another one stops the running guest (it asks first) and leaves its disk as it is, so
 going back is the same step. Settings inside a guest are not carried over to the next. `a` adds a guest by URL
 and sha256: an installer ISO, or a ready-made disk as qcow2, raw `.img` or a zip with one `.img`. An installed
-disk is never overwritten.
+disk is never overwritten. The menu shows the URL as it arrived and asks before it uses it.
 
 For **MikroTik CHR**, add a guest named `chr` with the URL of the "Raw disk image" (`chr-<version>.img.zip`)
-and the SHA256 MikroTik lists for that zip, then choose it.
+and its SHA256, then choose it. MikroTik publishes the sum at the same URL with `.sha256` added: open that in a
+browser on your PC, or leave the sum empty in the menu, let it fetch the file and compare what it shows.
 
 - CHR starts with the user `admin` and no password. Unplug the WAN cable before its first start, and set a
   password on the console.

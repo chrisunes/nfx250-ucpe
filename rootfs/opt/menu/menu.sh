@@ -47,14 +47,40 @@ vmhw() {
   vm_save $c $t $m $o && echo "Saved. Used at the next VM start ((Re)start the VM below)."
 }
 
+# What arrives over the serial line may miss characters (T135): show a URL back before it is used, and count the
+# digits of a sha256, so that only the line that went wrong is typed again.
+ask_url() {   # sets u
+  while :; do
+    printf '  Image URL (http:// or https://), empty cancels: '; read -r u; [ -n "$u" ] || return 1
+    case $u in *[!A-Za-z0-9:/._~%?=\&+@-]*) echo "  The URL has characters this does not accept."; continue;;
+      http://?*|https://?*) ;; *) echo "  Not an http:// or https:// URL: $u"; continue;; esac
+    h=${u#*://}; printf '  Arrived as (%d characters):\n    host  %s\n    URL   %s\n' ${#u} "${h%%/*}" "$u"
+    yes_no "  Is every character right? n: type it again" n && return 0
+  done; }
+ask_sum() {   # <url>: sets h
+  while :; do
+    printf '  Its sha256 (64 hex digits); empty: look for one next to the image; c: cancel: '; read -r h || return 1
+    case $h in c|C) return 1;;
+      "") echo "  Fetching $1.sha256"; /opt/vm/mgmt.sh up sum > /dev/null
+          h=$(wget -q -T 20 -O - "$1.sha256" | head -c 4096 | tr -d '\r' | awk -v n="${1##*/}" \
+            'length($1) == 64 && $1 !~ /[^0-9a-fA-F]/ && ($2 == "" || $2 == n || $2 == "*" n) {print $1; exit}')
+          /opt/vm/mgmt.sh down sum > /dev/null
+          [ -n "$h" ] || { echo "  No sha256 for this image there."; continue; }
+          printf '  Found: %s\n  Certificates are not checked here, so this alone only shows that the download is undamaged.\n' "$h"
+          echo "  Open the same address in a browser on your PC, or the vendor's page, and compare."
+          yes_no "  Is it the same there?" n && return 0; continue;;
+      *[!0-9a-fA-F]*) echo "  ${#h} characters arrived, not all of them hex digits: type the sum again.";;
+      *) [ ${#h} = 64 ] && return 0; echo "  ${#h} digits arrived, 64 are needed: type the sum again.";;
+    esac
+  done; }
+
 # guest image by URL (T40): fetch.sh takes a mgmt address by DHCP for the download only
 fetch_ui() {
   echo "  Guest image by URL, checked by its sha256: an installer ISO (VyOS), or a ready-made disk as qcow2, raw"
   echo "  .img or .img.zip (MikroTik CHR). Each guest has its own name and disk; an installed one is not overwritten."
   printf '  Name for this guest (e.g. vyos, chr) [%s]: ' "$(guest_name)"; read -r g; g=${g:-$(guest_name)}
   guest_ok "$g" || { echo "  Refused: small letters, digits and -, at most 24."; return 1; }
-  printf '  Image URL (http:// or https://), empty cancels: '; read -r u; [ -n "$u" ] || return 1
-  printf '  Its sha256 (64 hex digits, from the download page): '; read -r h
+  ask_url && ask_sum "$u" || return 1
   /opt/vm/fetch.sh "$u" "$h" --guest "$g" || return 1
   r=$(guest_root) && [ "$(guest_state $r/$(guest_name))" = none ] && guest_select "$g"   # nothing to run so far
   echo "  A ready-made disk may start with no password set (RouterOS: user admin). Unplug the WAN cable before its"

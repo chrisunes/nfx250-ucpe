@@ -21,6 +21,11 @@ Nothing here is copied from vendor firmware or software.
 - **Serial clock**: the ACPI `_DSD` for COM1 reports `clock-frequency = 2457600`. Linux 6.x 8250_pnp honours it,
   so 9600 baud comes out wrong. Our kernel builds without `SERIAL_8250_PNP` (needs `EXPERT`) and uses the legacy
   1.8432 MHz base. Console 9600 8N1. Guests such as VyOS use 115200.
+- **Console IRQ (T135)**: COM1 (`0x3f8`) uses IRQ 4, as its ACPI/PNP resources say. With `SERIAL_8250_DETECT_IRQ` the
+  kernel guesses instead, and on this box the guess fails for `ttyS0` (`irq = 0` in the boot log; `ttyS1` gets 3). The
+  driver then polls the port every 17 ms, and the 16-byte receive FIFO is full after 16.7 ms at 9600 baud: typing works,
+  a paste loses characters, often from the 17th on (`oe:` counts up in `/proc/tty/driver/serial`). Lowering
+  `rx_trig_bytes` to 1 does not help, as nothing waits for the trigger. Keep the option off.
 - **x2APIC**: the vendor OS leaves the CPU in x2APIC mode; a kernel kexec'd from it needs `CONFIG_X86_X2APIC`.
 - **kexec from the vendor OS** additionally needs the vendor FPGA driver unloaded first (its reboot notifier
   triggers a board reset) and the TCO watchdog stopped. Native boot avoids all of this.

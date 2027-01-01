@@ -8,7 +8,9 @@
 # it, the address stays while one of two holders is left (udhcpc running), goes with the last one (udhcpc
 # gone); a bad static setting is refused, a static address with gateway and DNS works for a download and goes
 # away again.
-# Needs: qemu-system-x86 ovmf python3.
+# Admin -> g -> a (T135): a URL that arrived damaged is typed again, a sha256 that is too short is counted and asked for
+# again, an empty one is fetched from <url>.sha256 and used only after a yes.
+# Needs: qemu-system-x86 ovmf python3 openssl.
 set -uo pipefail
 E=$NFX_BUILD/fetch-test; rm -rf "$E"; mkdir -p "$E/stick/EFI/BOOT" "$E/stick/nfx-config" "$E/www"
 cp "$NFX_BUILD/BOOTX64.EFI" "$E/stick/EFI/BOOT/"
@@ -21,7 +23,8 @@ import sys, zipfile
 d = bytearray(1 << 20); d[510:512] = b'\x55\xaa'
 zipfile.ZipFile(sys.argv[1] + '/disk.img.zip', 'w', zipfile.ZIP_DEFLATED).writestr('disk-1.0.img', bytes(d))
 PY
-ZSUM=$(sha256sum "$E/www/disk.img.zip" | cut -d' ' -f1)
+ZSUM=$(sha256sum "$E/www/disk.img.zip" | cut -d' ' -f1); echo "$ZSUM  disk.img.zip" > "$E/www/disk.img.zip.sha256"
+PW="t$(head -c 9 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"; PWH=$(openssl passwd -6 "$PW")   # throwaway, this test only
 SUM=$(sha256sum "$E/www/test.iso" | cut -d' ' -f1); BAD=$(echo $SUM | tr 0-9a-f 1-9a-f0)
 PORT=$(( 20000 + RANDOM % 20000 ))
 python3 -m http.server $PORT --bind 127.0.0.1 --directory "$E/www" > "$E/http.log" 2>&1 & HP=$!
@@ -78,6 +81,44 @@ send|Z="$F http://10.0.2.2:$PORT/disk.img.zip $ZSUM --guest chr"; NFX_GUEST_DIR=
 wait|B7B
 send|M=/opt/vm/mgmt.sh; \$M set static 300.1.1.1/24 >/dev/null; echo "S0 rc=\$?"; \$M set static 10.0.2.50/24 10.0.2.2 10.0.2.3; echo "S1 rc=\$?"; \$M up st; echo "S2 \$(ip addr show mgmt | grep -o 'inet [0-9./]*') | \$(ip route | grep default | cut -d' ' -f1-3) | \$(cat /run/resolv.conf)"; wget -q -O /dev/null http://10.0.2.2:$PORT/test.iso; echo "S3 rc=\$?"; \$M status | sed 's/^/S5 /'; \$M down st; echo "S4 inet=\$(ip addr show mgmt | grep -c 'inet ') dns=\$(ls /run/resolv.conf 2>/dev/null | wc -l)"; \$M set dhcp; echo B\$((5+1))B
 wait|B6B
+send|echo '$PWH' > /cfg/admin.pw; exit
+wait|1) Enter VM serial console
+send|3
+wait|Admin password:
+send|$PW
+wait|g) Guest OS
+send|g
+wait|a) Add a guest
+send|a
+wait|Name for this guest
+send|chr2
+wait|empty cancels:
+send|http://10.0.2.2:$PORT/dk.img.zip
+wait|    host  10.0.2.2:$PORT
+wait|Is every character right?
+send|n
+wait|empty cancels:
+send|http://10.0.2.2:$PORT/disk.img.zip
+wait|Is every character right?
+send|y
+wait|c: cancel:
+send|${ZSUM%?}
+wait|63 digits arrived, 64 are needed
+wait|c: cancel:
+send|${ZSUM%?}x
+wait|not all of them hex digits
+wait|c: cancel:
+send|
+wait|Found: $ZSUM
+wait|Is it the same there?
+send|n
+wait|c: cancel:
+send|
+wait|Is it the same there?
+send|y
+wait|sha256 verified
+wait|1) chr2
+wait|empty = back:
 EOF
 rc=$?; kill $QP $HP 2>/dev/null; wait $QP $HP 2>/dev/null
 L=$(tr -d '\r' < "$E/serial.log")
