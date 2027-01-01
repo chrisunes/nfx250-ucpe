@@ -116,7 +116,7 @@ See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-in
    ```sh
    sudo apt install build-essential bc flex bison libelf-dev libssl-dev git wget cpio busybox-static \
      meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign gpgv \
-     rsync unzip file perl python3
+     rsync unzip file perl python3 squashfs-tools curl
    NFX_DATAPATH=vf build/build.sh      # -> ~/nfx-build/BOOTX64.EFI, then a QEMU boot test
    ```
 
@@ -280,6 +280,7 @@ Still open:
 | [docs/ab-layout.md](docs/ab-layout.md) | design of the A/B slots, trial boot and rollback |
 | [docs/hardware-notes.md](docs/hardware-notes.md) | everything learned about the hardware: switch, NICs, PHYs, LEDs, FPGA, I2C |
 | [docs/dev-workflow.md](docs/dev-workflow.md) | working on a real box: console bridge, dev images, safe actions |
+| [docs/releases.md](docs/releases.md) | automatic release builds on Forgejo or GitHub |
 | [docs/secure-boot-owner-keys.md](docs/secure-boot-owner-keys.md) | optional: your own Secure Boot keys |
 | [docs/hardening.md](docs/hardening.md) | security checklist: each requirement, its state and evidence |
 | [docs/guest-link-local.md](docs/guest-link-local.md) | optional: let a guest send LACP, LLDP and STP on VF ports (guest kernel patch, your choice) |
