@@ -66,7 +66,7 @@ send|d
 wait|'exit' returns to the menu
 send|brctl addbr mgmt; brctl addif mgmt eth0; ip link set eth0 up; ip link set mgmt up; sleep 2; echo B\$((1+1))B
 wait|B2B
-send|S=$S; \$S on 0 0; echo "K0 rc=\$? l22=$L22 inet=$IN"; \$S key fetch http://10.0.2.2:$PORT/keys; while read -r k; do echo "K1 \$(\$S key fp "\$k")"; \$S key add "\$k"; done < /run/ssh-fetched; \$S key fp 'ssh-ed25519 !!!bad'; echo "K2 rc=\$? inet=$IN"; echo B\$((2+1))B
+send|echo "U \$(/opt/vf/unitmac.sh 0x20) \$(/opt/vf/unitmac.sh 3) \$(/opt/vf/unitmac.sh)"; S=$S; \$S on 0 0; echo "K0 rc=\$? l22=$L22 inet=$IN"; \$S key fetch http://10.0.2.2:$PORT/keys; while read -r k; do echo "K1 \$(\$S key fp "\$k")"; \$S key add "\$k"; done < /run/ssh-fetched; \$S key fp 'ssh-ed25519 !!!bad'; echo "K2 rc=\$? inet=$IN"; echo B\$((2+1))B
 wait|B3B
 send|S=$S; \$S on 0 0; echo "K3 rc=\$? l22=$L22 inet=$IN conf=\$(ls /cfg/ssh.conf 2>/dev/null | wc -l)"; \$S status | sed 's/^/K4 /'; echo B\$((3+1))B
 wait|B4B
@@ -87,12 +87,12 @@ wait|B8B
 EOF
 rc=$?; kill $QP $HP 2>/dev/null; wait $QP $HP 2>/dev/null
 L=$(tr -d '\r' < "$E/serial.log"); H=$(tr -d '\r' < "$E/host.log")
-echo "$L" | grep -a -E '^K[0-9]+ |^nfx-(ssh|mgmt): |downloaded|no SSH key' | grep -v 'echo'
+echo "$L" | grep -a -E '^(K[0-9]+|U) |^nfx-(ssh|mgmt): |downloaded|no SSH key' | grep -v 'echo'
 echo "$H" | grep -a -E '^H[1-6] (rc=|.*(nfx-ucpe  up|Enter VM|root:x|denied|prohibited|refused|failed|Log out))' | cut -c1-140
 c() { echo "$L" | grep -aqE "$1" || { echo "missing: $1"; return 1; }; }
 h() { echo "$H" | grep -aqE "$1" || { echo "missing: $1"; return 1; }; }
 f() { echo "$L" | grep -aqxF "$1" || { echo "missing: $1"; return 1; }; }   # fingerprints hold + and /
-[ $rc = 0 ] && c '^K0 rc=1 l22=0 inet=0' && c '^1 key\(s\) downloaded' && f "K1 $FP" && c '^K2 rc=1 inet=0' \
+[ $rc = 0 ] && c '^U (02:4e:[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}):20 \1:03 \1$' && c '^K0 rc=1 l22=0 inet=0' && c '^1 key\(s\) downloaded' && f "K1 $FP" && c '^K2 rc=1 inet=0' \
   && c '^K3 rc=0 l22=1 inet=1 conf=0' && c '^K4 SSH on at 10\.0\.2\.15, until reboot; 1 key' \
   && h '^H1 .*nfx-ucpe  up' && h '^H1 .*Underlay log' && h '^H1 rc=0' && ! echo "$H" | grep -aq '^H2 root:x' \
   && h '^H3 .*Permission denied' && h '^H3 rc=255' && h '^H4 .*(prohibited|failed)' \

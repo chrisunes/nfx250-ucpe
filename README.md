@@ -224,6 +224,7 @@ another 10 % (110 % against 123 %). With a mix of VF and transparent ports it ca
 
 ## Known limitations
 
+- **Upgrading from before T130:** the guest's mgmt NIC (eth14) gets a MAC of its own per unit, so it takes a new DHCP lease once; if your guest config pins eth14 with `hw-id`, update it.
 - **LACP, LLDP, STP and 802.1X from the guest need a transparent port.** On a VF port the guest can receive
   these frames (destination `01:80:c2:00:00:0x`) but cannot send them. The NIC and the switch pass them; the
   guest's `ixgbevf` driver drops them on purpose. Two ways around this:

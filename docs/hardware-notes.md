@@ -389,7 +389,9 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   filter. `echo 1 > sriov_numvfs; echo 0 > sriov_numvfs` forces a full reinit and restores both.
 - No NIC on this board has a programmed MAC under Linux: the X552 ports and the I210 all read as an Intel
   OUI or a placeholder with zero low bytes (the unit MACs are not in the NICs). VF MACs are
-  `02:4e:` + 3 bytes of md5(DMI product UUID) + the port index (T32); the UUID is unit-specific.
+  `02:4e:` + 3 bytes of md5(DMI product UUID and serial) + the port index (T32); the UUID is unit-specific.
+  Every guest MAC uses that prefix (`rootfs/opt/vf/unitmac.sh`, T130): the ports `00`..`0d`, the guest's mgmt
+  NIC `20`. Before T130 the mgmt NIC and the bridge datapath had fixed MACs, the same on every unit.
 - VFIO passthrough of the VFs works with the stock options (`intel_iommu=on iommu=pt`): every VF sits in
   its own IOMMU group; the guest drives it with ixgbevf (T32).
 - Loop tests leave learned test MACs on the wrong ports (`l2 show`); clear them (`l2 clear MACaddress=…`)

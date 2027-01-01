@@ -82,7 +82,7 @@ while read label sdk bcm bit v pf vf; do   # the port map (T21), in guest NIC or
   echo 0xfff8 > /sys/class/net/$br/bridge/group_fwd_mask
   ip link set $br mtu $UMTU
   ip link set $up.$v up; ip link set $tap up; ip link set $br up
-  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=p$i,mac=02:4e:46:00:01:$(printf %02x $i),addr=$(printf 0x%x $((3+i)))"
+  NET="$NET -netdev tap,id=p$i,ifname=$tap,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=p$i,mac=$(/opt/vf/unitmac.sh $i),addr=$(printf 0x%x $((3+i)))"
   i=$((i+1))
 done < /run/ports.map
 fi
@@ -93,7 +93,7 @@ if [ "${NFX_VM_MGMT:-}" = off ]; then [ -e /sys/class/net/vmgmt/master ] && brct
 elif [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
 else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
-NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=m,mac=02:4e:46:00:00:00,addr=0x11"
+NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=m,mac=$(/opt/vf/unitmac.sh 0x20),addr=0x11"   # unique per unit (T130)
 
 # the installer ISO is attached only while the guest is not installed on its disk (same 64 MB rule as auto);
 # NFX_VM_CD=1 vm-up.sh attaches it anyway, e.g. to reinstall or upgrade from the ISO
