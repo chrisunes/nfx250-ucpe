@@ -1,0 +1,77 @@
+# Build the release image from source, boot-test it, and publish it when a version tag is pushed (T132,
+# docs/releases.md). One file for both hosts: Forgejo reads .github/workflows when there is no .forgejo/workflows
+# (do not add one). Shell steps only: the actions for checkout and artifacts differ between the two hosts.
+#   tag v*        build, test, publish a release with BOOTX64.EFI and its sha256
+#   manual run    on a branch: build and test only; on a tag v*: the same as pushing it
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write        # GitHub: create the release. Forgejo ignores this; its job token can already do it
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    # the repository variable NFX_RUNNER overrides the runner label
+    runs-on: ${{ vars.NFX_RUNNER || (github.server_url == 'https://github.com' && 'ubuntu-latest' || 'docker') }}
+    timeout-minutes: 300
+    container:
+      image: ubuntu:26.04
+      # GitHub's runner has too little free disk for the build (about 22 GB): these are its preinstalled SDKs,
+      # emptied below. Other runners only mount what their own configuration allows.
+      volumes:
+        - /usr/local/lib/android:/host/android
+        - /usr/share/dotnet:/host/dotnet
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Free disk space (GitHub runner only)
+        if: github.server_url == 'https://github.com'
+        run: |
+          find /host/android /host/dotnet -mindepth 1 -delete
+          df -h /
+
+      - name: Install build tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -q -y --no-install-recommends \
+            build-essential bc flex bison libelf-dev libssl-dev git wget curl ca-certificates cpio busybox-static \
+            meson ninja-build pkg-config libnsl-dev qemu-system-x86 qemu-utils seabios ovmf minisign gpg gpgv \
+            rsync unzip file perl python3 squashfs-tools e2fsprogs xz-utils bzip2 hostname
+
+      - name: Check out the source
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          # an own user: Buildroot should not run as root, and check-no-identity.sh looks for the user's name
+          useradd -m -s /bin/bash nfxbuild
+          git init -q /home/nfxbuild/src; cd /home/nfxbuild/src
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0); echo "::add-mask::$auth"
+          git -c "http.extraHeader=Authorization: Basic $auth" \
+            fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD; git log -1 --format='%H %s'
+          chown -R nfxbuild: /home/nfxbuild
+
+      # a login shell: none of the job's environment (tokens) reaches the build
+      - name: Build and boot-test the release image
+        run: runuser -l nfxbuild -c 'PATH=$PATH:/usr/sbin:/sbin NFX_DATAPATH=vf src/build/build.sh'
+
+      - name: Disk use and, after a failure, the boot test's console
+        if: always()
+        run: |
+          df -h /home
+          [ "${{ job.status }}" = success ] || tail -n 80 /home/nfxbuild/nfx-build/efi-test/serial.log || true
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TOKEN: ${{ github.token }}
+        run: python3 /home/nfxbuild/src/build/ci/publish-release.py /home/nfxbuild/nfx-build/BOOTX64.EFI

@@ -10,8 +10,10 @@ cp "$NFX_BUILD/BOOTX64.EFI" "$E/esp/EFI/BOOT/"; cp /usr/share/OVMF/OVMF_VARS_4M.
 mkdir -p "$E/cfgseed"; echo '$6$test$not-a-real-hash' > "$E/cfgseed/admin.pw"
 truncate -s 8M "$E/cfg.img"; mkfs.ext4 -q -F -L NFXCFG -d "$E/cfgseed" "$E/cfg.img"
 # KVM when the user may open /dev/kvm, else plain emulation (slower, e.g. WSL users outside the kvm group)
-if [ -w /dev/kvm ]; then ACC="-accel kvm -cpu host,+x2apic"; T=120; else ACC="-accel tcg -cpu max"; T=300; echo "no /dev/kvm access: using TCG"; fi
-timeout $T qemu-system-x86_64 -name nfx-efi-test $ACC -machine q35 -smp 2 -m 2048 \
+# Emulation gets one CPU: with two, 1 boot in 24 died in an int3 Oops (an emulated CPU running kernel code that the
+# other one was patching), with one CPU 0 in 24 (T132)
+if [ -w /dev/kvm ]; then ACC="-accel kvm -cpu host,+x2apic -smp 2"; T=120; else ACC="-accel tcg -cpu max -smp 1"; T=300; echo "no /dev/kvm access: using TCG"; fi
+timeout $T qemu-system-x86_64 -name nfx-efi-test $ACC -machine q35 -m 2048 \
   -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$E/vars.fd" \
   -drive file=fat:rw:"$E/esp",format=raw,if=virtio \
   -device qemu-xhci -drive id=cfg,file="$E/cfg.img",format=raw,if=none -device usb-storage,drive=cfg,removable=on -nic none -display none -serial file:"$E/serial.log" -monitor none \
