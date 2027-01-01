@@ -1,6 +1,7 @@
 # Build the release image from source, boot-test it, and publish it when a version tag is pushed (T132,
 # docs/releases.md). One file for both hosts: Forgejo reads .github/workflows when there is no .forgejo/workflows
-# (do not add one). Shell steps only: the actions for checkout and artifacts differ between the two hosts.
+# (do not add one). Shell steps, because the actions for checkout and artifacts differ between the two hosts; only
+# GitHub's compiler cache needs an action.
 #   tag v*        build, test, publish a release with BOOTX64.EFI, its sha256, the source and the licenses
 #   manual run    on a branch: build and test only; on a tag v*: the same as pushing it
 name: release
@@ -60,6 +61,16 @@ jobs:
           git checkout -q --detach FETCH_HEAD; git log -1 --format='%H %s'
           chown -R nfxbuild: /home/nfxbuild
 
+      # Compiler cache, GitHub only (its runners are slow). Runs on main save it; a tag reads main's. Forgejo skips
+      # both steps, but its runner still fetches the action: the pinned commit is the same on data.forgejo.org.
+      - name: Restore the compiler cache (GitHub only)
+        if: github.server_url == 'https://github.com'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: /home/nfxbuild/.buildroot-ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-
+
       # a login shell: none of the job's environment (tokens) reaches the build
       - name: Build and boot-test the release image
         run: |
@@ -69,7 +80,15 @@ jobs:
             [ -f $log ] && echo "$(date +%T) step $(grep -ac '>>>' $log): $(grep -a '>>>' $log | tail -n 1 | tr -d '\033' | sed 's/\[2*7m//g')"
           done &
           trap "kill $!" EXIT
+          chown -R nfxbuild: /home/nfxbuild      # the restored cache too
           runuser -l nfxbuild -c 'PATH=$PATH:/usr/sbin:/sbin NFX_DATAPATH=vf src/build/build.sh'
+
+      - name: Save the compiler cache (GitHub only, runs on main)
+        if: ${{ !cancelled() && github.server_url == 'https://github.com' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: /home/nfxbuild/.buildroot-ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Collect the source and the license texts
         run: runuser -l nfxbuild -c 'PATH=$PATH:/usr/sbin:/sbin src/build/ci/package-source.sh'
@@ -77,7 +96,7 @@ jobs:
       - name: Disk use and, after a failure, the boot test's console
         if: always()
         run: |
-          df -h /home
+          df -h /home; du -sh /home/nfxbuild/.buildroot-ccache || true
           [ "${{ job.status }}" = success ] || tail -n 80 /home/nfxbuild/nfx-build/efi-test/serial.log || true
 
       - name: Publish the release

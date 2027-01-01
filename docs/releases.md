@@ -28,6 +28,10 @@ git tag v1.0 && git push origin v1.0      # v1.0-rc1 (with a hyphen) becomes a p
 | Disk | about 25 GB free | the runner has too little, so the job first empties two preinstalled SDKs |
 | Time | the instance and the runner each stop a job after 3 h by default. A clean build is about 12 min on 16 cores, so a runner with 1 or 2 cores may need both limits raised | 2 cores (private repository) or 4 (public) |
 
+On GitHub the compiler cache is kept between runs: a run on `main` saves it, and every later run, tags included,
+starts from it. GitHub drops a cache nobody has used for 7 days, so run the workflow on `main` once before a tag if it has
+been a while. Cached or not, the same commit gives the same image, byte for byte (checked locally, T132).
+
 Without `/dev/kvm` in the container the boot test uses emulation, which is slower but checks the same things.
 
 Forgejo reads `.github/workflows` only when `.forgejo/workflows` does not exist, so do not add that directory.
