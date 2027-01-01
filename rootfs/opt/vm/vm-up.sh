@@ -1,19 +1,20 @@
 #!/bin/sh
-# vm-up.sh: run VyOS as a KVM guest on the NFX250 host, one NIC per front port: the port's SR-IOV VF
+# vm-up.sh: run the selected guest (guest.sh; VyOS unless another is chosen) as a KVM guest on the NFX250 host, one NIC per front port: the port's SR-IOV VF
 #   (nfx.datapath=vf, /run/nfx-ports from vf-up.sh; a virtio NIC for ports set transparent, R40) or else a
 #   virtio NIC on a host bridge.
 #   Guest NIC numbers match the front ports: eth0..eth11 = ge-0/0/0..11, eth12/eth13 = xe-0/0/12/13 (guest
 #   PCI slots 0x3..0x10 in port order), eth14 = mgmt (slot 0x11, bridged with the I210 mgmt port)
-#   Disk and ISO live in vyos/ on the installed disk's guest partition (/vm, T70), else on the boot stick.
+#   Disk and ISO live in <guest name>/ on the installed disk's guest partition (/vm, T70), else on the boot stick.
 #   Console: /opt/vm/console.sh (busybox microcom on the guest's pty; Ctrl-X detaches, works on any keyboard
 #   layout). QEMU monitor on the FIFOs /run/vyos-mon.in/.out (no socket). Stop cleanly: /opt/vm/vm-down.sh
 log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; echo "nfx-vm: $*"; }
 Q=${Q:-/opt/qemu}
 LD="$Q/lib/ld-musl-x86_64.so.1 --library-path $Q/lib"
-[ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VyOS VM already running"; exit 0; }
+[ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VM already running"; exit 0; }
 
+. /opt/vm/guest.sh
 if grep -q ' /vm ' /proc/mounts; then
-  V=/vm/vyos
+  V=/vm
 else
   # Boot stick: removable disk holding EFI/BOOT/BOOTX64.EFI
   U=/mnt/usb; mkdir -p $U
@@ -24,21 +25,19 @@ else
         [ -e $U/EFI/BOOT/BOOTX64.EFI ] && break 2; umount $U; done; done
   fi
   [ -e $U/EFI/BOOT/BOOTX64.EFI ] || { log "no guest storage: neither /vm nor the boot stick"; exit 1; }
-  V=$U/vyos
+  V=$U
 fi
-# NFX_VM_DIR=<name>: run another guest from <name>/ next to vyos/ (its disk is still vyos.qcow2), e.g. to test
-# other guest OSes (T45) without touching the VyOS disk
-V=${V%/vyos}/${NFX_VM_DIR:-vyos}
+# NFX_VM_DIR=<name>: run the guest in <name>/ this once, without selecting it
+GUEST=${NFX_VM_DIR:-$(guest_name)}; V=$V/$GUEST
 mkdir -p $V
-DISK=$V/vyos.qcow2; ISO=$(ls $V/*.iso 2>/dev/null | head -1)
+DISK=$V/vyos.qcow2; ISO=$(guest_iso $V)
 # vm-up.sh auto (started at boot once the datapath is up): only a guest that is installed on its disk
-# (> 64 MB used) starts by itself; an empty disk would only boot the installer ISO.
+# (guest_installed) starts by itself; an empty disk would only boot the installer ISO.
 if [ "$1" = auto ]; then
   grep -q nfx.vm=off /proc/cmdline && { log "nfx.vm=off: VM not started"; exit 0; }
-  sz=$(ls -l $DISK 2>/dev/null | awk '{print $5}')
-  [ "${sz:-0}" -gt 67108864 ] || { log "no installed guest on $DISK: VM not started (install it with vm-up.sh)"; exit 0; }
+  guest_installed $V || { log "no installed guest on $DISK: VM not started (install it with vm-up.sh)"; exit 0; }
 fi
-[ -e $DISK ] || { $LD $Q/bin/qemu-img create -q -f qcow2 $DISK 3500M && log "created $DISK"; }
+[ -e $DISK ] || { rm -f $V/disk-image; $LD $Q/bin/qemu-img create -q -f qcow2 $DISK 3500M && log "created $DISK"; }
 
 NET=""
 if [ -s /run/nfx-ports ]; then
@@ -95,9 +94,9 @@ else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
 NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=m,mac=$(/opt/vf/unitmac.sh 0x20),addr=0x11"   # unique per unit (T130)
 
-# the installer ISO is attached only while the guest is not installed on its disk (same 64 MB rule as auto);
+# the installer ISO is attached only while the guest is not installed on its disk (same rule as auto);
 # NFX_VM_CD=1 vm-up.sh attaches it anyway, e.g. to reinstall or upgrade from the ISO
-sz=$(ls -l $DISK 2>/dev/null | awk '{print $5}'); [ "${sz:-0}" -gt 67108864 ] && [ "${NFX_VM_CD:-}" != 1 ] && ISO=""
+guest_installed $V && [ "${NFX_VM_CD:-}" != 1 ] && ISO=""
 CD=""; [ -n "$ISO" ] && CD="-drive file=$ISO,media=cdrom,readonly=on,if=ide"
 # guest devices (R37, T101): the VFs, the mgmt NIC, the disk and a serial port. Off: PS/2, USB, SMBus, vmport,
 # graphics, and SATA unless an install ISO needs the CD-ROM.
@@ -165,7 +164,8 @@ done < /run/nfx-ports
 i=0; PTS=""; while [ -z "$PTS" ] && [ $i -lt 50 ]; do   # QEMU may print it just after daemonizing
   PTS=$(sed -n 's|.*redirected to \(/dev/pts/[0-9]*\).*|\1|p' /run/vyos-start.log | head -1); i=$((i+1)); sleep 0.1; done
 [ -n "$PTS" ] && ln -sf $PTS /run/vyos-console && stty -F $PTS raw -echo || log "guest console pty not found"
-log "VyOS VM started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
+echo $V > /run/vyos.dir
+log "guest $GUEST started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
 /opt/bcm/fled.sh guest   # MST on (T66)
 # the guest is up: a mgmt address the underlay held for a guest download (mgmt.sh, T40) is given back
 /opt/vm/mgmt.sh down download > /dev/null

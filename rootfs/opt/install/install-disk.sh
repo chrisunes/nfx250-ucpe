@@ -8,7 +8,7 @@
 #     --confirm "ERASE <disk>"   answer the question in advance (scripted tests)
 #     --image <file>             underlay image to install (default: the boot stick's EFI/BOOT/BOOTX64.EFI)
 #     --version <text>           version recorded in both slots (default: the image's sha256, first 12 digits)
-#     --no-guest                 do not copy the guest disk/ISO (boot stick vyos/) to the new VM partition
+#     --no-guest                 do not copy the guests' disks/ISOs (boot stick) to the new VM partition
 #
 # Layout (GPT, A/B; see docs/ab-layout.md and docs/ssd-install.md):
 #   1  NFXESP  EFI system, FAT32, 128 MiB: EFI/BOOT/BOOTX64.EFI, a copy of the known-good slot for firmware
@@ -125,7 +125,9 @@ install() {
   SUM=$(sum "$IMG"); [ -n "$VER" ] || VER=$(echo $SUM | cut -c1-12)
   case $VER in *[!A-Za-z0-9._+-]*) die "--version: letters, digits and . _ + - only";; esac
   echo "Image: $IMG (version $VER, sha256 $(echo $SUM | cut -c1-16)...) into slots A and B"
-  [ -n "$GUEST" ] && [ -d /mnt/usb/vyos ] && echo "Guest: copies /mnt/usb/vyos ($(du -sm /mnt/usb/vyos | cut -f1) MiB) to /vm/vyos"
+  # every guest on the stick (guest.sh), and vyos/ whatever it holds
+  [ -n "$GUEST" ] && . /opt/vm/guest.sh && GUEST=$({ [ -d /mnt/usb/vyos ] && echo vyos; guest_list /mnt/usb; } | sort -u)
+  for g in $GUEST; do echo "Guest: copies /mnt/usb/$g ($(du -sm /mnt/usb/$g | cut -f1) MiB) to /vm/$g"; done
   [ -d /cfg ] && echo "Config: copies /cfg ($(ls /cfg | wc -l) entries) to the new config area"
   if [ -z "$CONF" ]; then printf '\nType "ERASE %s" to erase it and install, anything else cancels: ' $D; read -r CONF; fi
   [ "$CONF" = "ERASE $D" ] || die "not confirmed, nothing written"
@@ -155,9 +157,9 @@ install() {
   [ -d /cfg ] && cp -a /cfg/. $M/cfg/ 2>/dev/null
   /opt/install/cfgmodes.sh $M/cfg > /dev/null   # the stick's vfat gives every file 0755 (T129)
   echo "good=A since=$(date +%s)" > $M/cfg/slot.state; sync; umount $M/cfg
-  if [ -n "$GUEST" ] && [ -d /mnt/usb/vyos ]; then
+  if [ -n "$GUEST" ]; then
     mount -t ext4 $(part $D 5) $M/vm || die "cannot mount the new VM area"
-    say "copying the guest (this takes a while)"; cp -a /mnt/usb/vyos $M/vm/ || die "guest copy failed"; sync; umount $M/vm
+    for g in $GUEST; do say "copying the guest $g (this takes a while)"; cp -a /mnt/usb/$g $M/vm/ || die "guest copy failed"; done; sync; umount $M/vm
   fi
   sync
   boot_entries || say "UEFI boot entries not written: the firmware boots NFXESP's EFI/BOOT/BOOTX64.EFI instead"

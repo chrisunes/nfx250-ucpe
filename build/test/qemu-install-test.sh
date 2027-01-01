@@ -10,6 +10,7 @@ E=$NFX_BUILD/install-test; rm -rf "$E"; mkdir -p "$E/stick/EFI/BOOT" "$E/stick/n
 cp "$NFX_BUILD/BOOTX64.EFI" "$E/stick/EFI/BOOT/"
 echo kept > "$E/stick/nfx-config/marker"; echo '$6$test$not-a-real-hash' > "$E/stick/nfx-config/admin.pw";   # skips the first-boot setup (T44)
  echo guest > "$E/stick/vyos/marker"
+mkdir "$E/stick/chr"; echo second > "$E/stick/chr/vyos.qcow2"; : > "$E/stick/chr/disk-image"   # a second guest (T134)
 truncate -s 8G "$E/disk.img"
 if [ -w /dev/kvm ]; then ACC="-accel kvm -cpu host,+x2apic"; T=240; else ACC="-accel tcg -cpu max"; T=900; fi
 
@@ -71,7 +72,7 @@ run disk vars <<EOF
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A') SLOT=\$(/opt/install/slot.sh current)"; $X next \$($X find 'NFX B'); stat -c 'MODE1 %a %n' /cfg/admin.pw /cfg/marker; chmod 755 /cfg/admin.pw; mkdir -p /cfg/ssh; echo k > /cfg/ssh/authorized_keys; chmod 755 /cfg/ssh /cfg/ssh/authorized_keys; echo SW-\$((3*21))
+send|cat /cfg/marker /vm/vyos/marker /vm/chr/vyos.qcow2; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A') SLOT=\$(/opt/install/slot.sh current)"; $X next \$($X find 'NFX B'); stat -c 'MODE1 %a %n' /cfg/admin.pw /cfg/marker; chmod 755 /cfg/admin.pw; mkdir -p /cfg/ssh; echo k > /cfg/ssh/authorized_keys; chmod 755 /cfg/ssh /cfg/ssh/authorized_keys; echo SW-\$((3*21))
 wait|SW-63
 send|reboot
 wait|1) Enter VM serial console
@@ -105,7 +106,7 @@ sgdisk -v "$E/disk.img" | head -2
   && grep -aq 'config: /dev/sda4 (NFXCFG)' "$E/disk.log" && grep -aq 'guest storage: /dev/sda5 (NFXVM)' "$E/disk.log" \
   && [ $(grep -ac '^kept' "$E/disk.log") -ge 2 ] && [ $(grep -ac '^guest' "$E/disk.log") -ge 2 ] && ! grep -aq 'Kernel panic' "$E/disk.log" \
   && grep -aq '^EB Boot[0-9A-F]*  NFX A' "$E/install.log" && grep -aq '^EB Boot[0-9A-F]*  NFX B' "$E/install.log" \
-  && same A && same B && grep -aq '^CUR-A=.* SLOT=A' "$E/disk.log" && grep -aq '^CUR-B=.* SLOT=B' "$E/disk.log" && grep -aq 'slot A .*version t82-test .*running, good' "$E/disk.log" && grep -aq 'slot B .*version t82-test .*running' "$E/disk.log" \
+  && grep -aq '^second' "$E/disk.log" && same A && same B && grep -aq '^CUR-A=.* SLOT=A' "$E/disk.log" && grep -aq '^CUR-B=.* SLOT=B' "$E/disk.log" && grep -aq 'slot A .*version t82-test .*running, good' "$E/disk.log" && grep -aq 'slot B .*version t82-test .*running' "$E/disk.log" \
   && M=$(tr -d '\r' < "$E/disk.log") && echo "$M" | grep -aqx 'MODE1 600 /cfg/admin.pw' && echo "$M" | grep -aqx 'MODE1 644 /cfg/marker' \
   && echo "$M" | grep -aqx 'MODE2 600 /cfg/admin.pw' && echo "$M" | grep -aqx 'MODE2 700 /cfg/ssh' \
   && echo "$M" | grep -aqx 'MODE2 600 /cfg/ssh/authorized_keys' && echo "$M" | grep -aqx 'MODE2 644 /cfg/marker' \

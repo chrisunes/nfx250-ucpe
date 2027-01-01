@@ -73,8 +73,8 @@ booting the previous one.
 
 | Where | What |
 |---|---|
-| `/cfg` | settings: admin password hash, VM hardware, per-port datapath, guest image URL, A/B slot state |
-| `/vm` | guest disks and ISOs (e.g. `/vm/vyos/vyos.qcow2`) |
+| `/cfg` | settings: admin password hash, VM hardware, per-port datapath, selected guest and last guest image URL, A/B slot state |
+| `/vm` | guest disks and ISOs, one directory per guest (`/vm/vyos/`, `/vm/chr/`, …); the disk is called `vyos.qcow2` in each |
 
 On a USB stick these are directories on the stick. Once installed on the SSD, they are partitions of their own.
 
@@ -164,7 +164,7 @@ See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-in
 | `6` / `7` | reboot / power off the box |
 | `8` | recovery root shell |
 | `9` | port discovery |
-| `g` | guest image by URL |
+| `g` | guest OS: choose which guest runs, or add one by URL (see below) |
 | `n` | the underlay's mgmt address: DHCP (default) or static address, gateway and DNS |
 | `h` | SSH to the underlay: on / off, keys by pasting or from a URL (see below) |
 | `p` | port datapath: a screen to set each port, or all of them, to VF or transparent |
@@ -172,6 +172,20 @@ See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-in
 | `s` | first-boot setup again |
 
 Changes to the port datapath take effect at the next boot.
+
+**Several guests** (Admin → `g`). Each guest has its own name, directory and disk; one runs at a time, on the
+same ports. Choosing another one stops the running guest (it asks first) and leaves its disk as it is, so
+going back is the same step. Settings inside a guest are not carried over to the next. `a` adds a guest by URL
+and sha256: an installer ISO, or a ready-made disk as qcow2, raw `.img` or a zip with one `.img`. An installed
+disk is never overwritten.
+
+For **MikroTik CHR**, add a guest named `chr` with the URL of the "Raw disk image" (`chr-<version>.img.zip`)
+and the SHA256 MikroTik lists for that zip, then choose it.
+
+- CHR starts with the user `admin` and no password. Unplug the WAN cable before its first start, and set a
+  password on the console.
+- Without a licence each CHR interface sends at most 1 Mbit/s.
+- An underlay from before this menu starts only the guest in `vyos/`, also after a rollback.
 
 **The underlay has no IP address of its own** unless something needs one. A guest download or an underlay
 upgrade by URL takes an address on the mgmt port for as long as it runs and gives it back; while nothing holds

@@ -59,7 +59,7 @@ wait|Repeat it
 send|$PW
 wait|Admin password set.
 wait|2/6 Guest OS
-wait|Download a VyOS image by URL now?
+wait|Download a guest image by URL now?
 send|n
 wait|Admin -> g later
 wait|Run port discovery now
@@ -74,6 +74,9 @@ wait|1) Enter VM serial console
 send|3
 wait|Admin password:
 send|$PW
+wait|3) VM hardware
+send|g
+wait|No guest storage
 wait|3) VM hardware
 send|3
 wait|vCPUs [

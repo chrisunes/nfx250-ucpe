@@ -10,6 +10,7 @@
 #   switch: if the BCM56063 is there (PCI 0000:01:00.0, vendor 14e4): /run/ports.map, and with nfx.datapath=vf
 #           all 14 VFs in /run/nfx-ports
 #   guest:  if a guest is installed on its disk (and not nfx.vm=off): its serial console shows "login:"
+#           in any case (RouterOS: "CHR Login:")
 # Confirm: BootOrder = this slot, the other slot, then the rest; NFXESP's EFI/BOOT/BOOTX64.EFI = this slot's
 # image (checked against the slot's sha256); good=<this>. Failure: failed=<this> reason=..., then reboot: the
 # firmware boots BootOrder's first entry, the known-good slot. A slot booted from BootOrder (not on trial)
@@ -63,8 +64,7 @@ switch_ok() {
   [ "$(grep -c . /run/nfx-ports 2>/dev/null)" = 14 ] || { why="the 14 port VFs are not ready"; return 1; }; }
 guest_wanted() {
   grep -q nfx.vm=off /proc/cmdline && return 1
-  if grep -q ' /vm ' /proc/mounts; then V=/vm/vyos; else V=/mnt/usb/vyos; fi
-  [ "$(ls -l $V/vyos.qcow2 2>/dev/null | awk '{print $5}')" -gt 67108864 ] 2>/dev/null; }
+  . /opt/vm/guest.sh; V=$(guest_root) && guest_installed $V/$(guest_name); }
 
 check() {  # check <slot>: runs in the background on a trial boot
   s=$1; T=$(sed -n 's/^HEALTH_TIMEOUT=\([0-9][0-9]*\)$/\1/p' /cfg/health.conf 2>/dev/null | tail -1); T=${T:-600}
@@ -75,7 +75,7 @@ check() {  # check <slot>: runs in the background on a trial boot
       [ -z "$G" ] && { confirm $s; return; }
       why="guest login prompt not seen"
       if [ -z "$R" ] && [ -e /run/vyos-console ]; then cat /run/vyos-console > /run/slot-guest.log 2>/dev/null & R=$!; fi
-      grep -aq 'login:' /run/slot-guest.log 2>/dev/null && { kill $R 2>/dev/null; confirm $s; return; }
+      grep -aqi 'login:' /run/slot-guest.log 2>/dev/null && { kill $R 2>/dev/null; confirm $s; return; }
     fi
     sleep 5
   done

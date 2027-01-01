@@ -12,6 +12,7 @@ DEV=; [ -e /etc/nfx-dev ] && DEV=1
 # an SSH login (T126, ssh.sh runs this menu as a forced command): q logs out and the end of input ends it
 SSH=; [ -n "${SSH_CONNECTION:-}" ] && SSH=1
 PW=/cfg/admin.pw
+. /opt/vm/guest.sh
 
 readpw() { stty -echo 2>/dev/null; printf '%s' "$1"; read -r p; stty echo 2>/dev/null; echo; }
 hash() { printf '%s\n' "$1" | mkpasswd -m sha512 -P 0 ${2:+-S "$2"}; }
@@ -48,10 +49,35 @@ vmhw() {
 
 # guest image by URL (T40): fetch.sh takes a mgmt address by DHCP for the download only
 fetch_ui() {
-  echo "  Guest image by URL: a VyOS installer ISO or a qcow2 disk image, checked by its sha256."
+  echo "  Guest image by URL, checked by its sha256: an installer ISO (VyOS), or a ready-made disk as qcow2, raw"
+  echo "  .img or .img.zip (MikroTik CHR). Each guest has its own name and disk; an installed one is not overwritten."
+  printf '  Name for this guest (e.g. vyos, chr) [%s]: ' "$(guest_name)"; read -r g; g=${g:-$(guest_name)}
+  guest_ok "$g" || { echo "  Refused: small letters, digits and -, at most 24."; return 1; }
   printf '  Image URL (http:// or https://), empty cancels: '; read -r u; [ -n "$u" ] || return 1
   printf '  Its sha256 (64 hex digits, from the download page): '; read -r h
-  /opt/vm/fetch.sh "$u" "$h"; }
+  /opt/vm/fetch.sh "$u" "$h" --guest "$g" || return 1
+  r=$(guest_root) && [ "$(guest_state $r/$(guest_name))" = none ] && guest_select "$g"   # nothing to run so far
+  echo "  A ready-made disk may start with no password set (RouterOS: user admin). Unplug the WAN cable before its"
+  echo "  first start and set a password on its console (menu 1)."; }
+
+# the guests in the storage: choose the one to run, or add one (T134)
+guests_ui() {
+  R=$(guest_root) || { echo "  No guest storage (neither /vm nor the boot stick)."; return; }
+  while :; do
+    echo; i=0; L=$(guest_list $R); run=$(guest_running); sel=$(guest_name)
+    for g in $L; do i=$((i + 1)); s=installed; [ $(guest_state $R/$g) = iso ] && s="installer only"
+      [ "$run" = $R/$g ] && s="$s, running"; [ $g = $sel ] && s="$s, selected"
+      printf '  %d) %-24s %s\n' $i $g "$s"; done
+    [ -n "$L" ] || echo "  No guest in $R yet."
+    printf '  a) Add a guest by image URL\n  Number = run that guest, empty = back: '; read -r c || return
+    case $c in "") return;; a|A) fetch_ui; continue;; *[!0-9]*) echo "  unknown choice: $c"; continue;; esac
+    g=$(echo "$L" | sed -n "${c}p" 2>/dev/null); [ -n "$g" ] || { echo "  unknown choice: $c"; continue; }
+    guest_select $g || { echo "  Cannot store the choice in /cfg."; continue; }
+    echo "  Selected: $g. It starts at the next VM start or boot and gets the same ports, WAN included. Other guests' disks stay as they are."
+    [ "$run" = $R/$g ] && continue
+    yes_no "  $( [ -n "$run" ] && echo "Stop ${run##*/} and start" || echo Start) $g now?" n && { /opt/vm/vm-down.sh; /opt/vm/vm-up.sh; }
+  done
+}
 
 # the underlay's own mgmt address (T125): only while a download, an upgrade or SSH holds it; DHCP or static
 net_ui() {
@@ -172,17 +198,9 @@ ports_ui() {
 
 yes_no() { printf '%s [%s] ' "$1" "$2"; read -r a; a=${a:-$2}; case $a in y|Y|yes) return 0;; *) return 1;; esac; }
 
-# guest storage as vm-up.sh uses it (sets V, ISO, sz): disk installed (> 64 MB), installer ISO present
-guest_where() {
-  if grep -q ' /vm ' /proc/mounts; then V=/vm/vyos; else V=/mnt/usb/vyos; fi
-  sz=$(ls -l $V/vyos.qcow2 2>/dev/null | awk '{print $5}'); ISO=$(ls $V/*.iso 2>/dev/null | head -1); }
-guest_state() {
-  guest_where
-  if [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null; then echo running
-  elif [ "${sz:-0}" -gt 67108864 ]; then echo installed
-  elif [ -n "$ISO" ]; then echo iso
-  else echo none; fi
-}
+# the selected guest (sets G, V, ISO), and its state: running, installed, iso or none
+guest_where() { G=$(guest_name); V=$(guest_root || echo /mnt/usb)/$G; ISO=$(guest_iso $V); }
+guest_now() { guest_where; if [ -n "$(guest_running)" ]; then echo running; else guest_state $V; fi; }
 
 setup() {
   printf '\n  nfx-ucpe first-boot setup\n\n  No admin password is set yet. These steps set the box up; every step but the first can be skipped.\n'
@@ -192,15 +210,15 @@ setup() {
   else n=0; until setpw; do n=$((n + 1)); [ $n -ge 3 ] && { echo "  No password set: setup stopped, it comes back at the next boot."; return 1; }; done; fi
   echo; echo "  2/6 Guest OS"
   guest_where
-  case $(guest_state) in
-    running)   echo "  VyOS is running.";;
-    installed) echo "  VyOS is installed on its disk.";;
-    iso)       echo "  VyOS installer found: $(basename $ISO) (not installed yet).";;
+  case $(guest_now) in
+    running)   echo "  A guest is running ($(basename "$(guest_running)")).";;
+    installed) echo "  $G is installed on its disk.";;
+    iso)       echo "  $G installer found: $(basename $ISO) (not installed yet).";;
     none)      echo "  No guest found."
-               if yes_no "  Download a VyOS image by URL now?" y; then fetch_ui; guest_where
-               else echo "  Put a VyOS ISO in $V/ or use Admin -> g later."; fi;;
+               if yes_no "  Download a guest image by URL now?" y; then fetch_ui; guest_where
+               else echo "  Put an installer ISO in $V/ or use Admin -> g later."; fi;;
   esac
-  echo "  (VyOS is the only guest OS supported so far.)"
+  echo "  (Admin -> g adds more guests and chooses which one runs.)"
   echo; echo "  3/6 Port map"
   if [ -s /cfg/ports.map ]; then echo "  Using the port map saved in /cfg/ports.map."; else echo "  Using the built-in port map (ge-0/0/0 .. xe-0/0/13 as labelled on the box)."; fi
   yes_no "  Run port discovery now (plug a cable into each port in turn)?" n && /opt/menu/discover.sh
@@ -210,10 +228,10 @@ setup() {
   echo; echo "  5/6 Switch and guest"
   if [ -s /run/ports.map ]; then echo "  The switch was programmed at boot:"; /opt/menu/ports.sh | sed -n '1,18p'
   else echo "  The switch is not up (see the underlay log, menu 4)."; fi
-  case $(guest_state) in
+  case $(guest_now) in
     running)   echo "  The guest is running: menu 1 opens its console.";;
     installed) yes_no "  Start the guest now?" y && /opt/vm/vm-up.sh;;
-    iso)       yes_no "  Start the VyOS installer now? (then menu 1, log in, run 'install image')" n && /opt/vm/vm-up.sh;;
+    iso)       yes_no "  Start the $G installer now? (then menu 1; VyOS: log in, run 'install image')" n && /opt/vm/vm-up.sh;;
     none)      echo "  No guest to start.";;
   esac
   echo; echo "  6/6 Install to the on-board disk (optional; erases that disk: take a backup first, see the project docs, ssd-install.md)"
@@ -223,7 +241,7 @@ setup() {
 }
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  n) Underlay mgmt address (DHCP or static)\n  h) SSH to the underlay (off by default)\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest OS (choose, or add by URL)\n  n) Underlay mgmt address (DHCP or static)\n  h) SSH to the underlay (off by default)\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -235,7 +253,7 @@ admin_menu() {
       6) printf 'Reboot now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; reboot; } ;;
       7) printf 'Power off now? Type "yes": '; read -r y; [ "$y" = yes ] && { /opt/vm/vm-down.sh; sync; poweroff; } ;;
       9) /opt/menu/discover.sh ;;
-      g|G) fetch_ui ;;
+      g|G) guests_ui ;;
       n|N) net_ui ;;
       h|H) ssh_ui ;;
       p|P) ports_ui ;;
