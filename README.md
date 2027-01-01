@@ -185,6 +185,11 @@ Changes to the port datapath take effect at the next boot.
 transparent port (EN), then back to normal, with the matching lamp lit. The LEDs go back to normal 60 s after
 the last press. From a root shell, `/opt/bcm/pled.sh 1`, `2` or `3` picks a view directly.
 
+**What the guest sees in DMI.** The guest's SMBIOS tables describe the box, not a generic QEMU PC: system,
+board and chassis vendor and model from the host's DMI, the host CPU model, and OEM strings (type 11) with
+the underlay version and slot, the host firmware, threads and RAM (`dmidecode -t 11` in the guest). Serial
+numbers, UUID and asset tag are not passed on. The guest's BIOS entry (type 0) is SeaBIOS, which is what it runs.
+
 ## Known limitations
 
 - **LACP, LLDP, STP and 802.1X from the guest need a transparent port.** On a VF port the guest can receive

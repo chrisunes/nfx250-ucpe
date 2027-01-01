@@ -114,6 +114,27 @@ JAIL="-sandbox on,obsolete=deny,resourcecontrol=deny -run-with user=${VM_UID:-90
 rm -f /run/vyos-mon.in /run/vyos-mon.out; mkfifo -m 600 /run/vyos-mon.in /run/vyos-mon.out
 . /opt/vm/vm-conf.sh   # vCPUs, topology and RAM from /cfg/vm.conf or the host defaults (T48)
 HW=$(vm_qemu_args); log "guest hardware: $HW"
+# guest DMI/SMBIOS (T124): the guest sees the box it runs on, not a generic QEMU PC. System, board and chassis
+# vendor/model come from the host's DMI, the CPU model from /proc/cpuinfo; OEM strings (type 11) name the
+# underlay version and slot, the host firmware, CPU and RAM. Serial numbers, UUID and asset tag are not passed
+# (they identify the unit). The guest firmware (type 0) stays what it is, SeaBIOS. QEMU wants "," doubled.
+dmi() { sed 's/,/,,/g' /sys/class/dmi/id/$1 2>/dev/null; }
+kv() { [ -n "$2" ] && printf ',%s=%s' "$1" "$2"; }
+SLOT=$(/opt/install/slot.sh current 2>/dev/null); UVER=""
+case $SLOT in A|B) p=$(findfs LABEL=NFX$SLOT 2>/dev/null) && mkdir -p /run/vm-slot \
+  && mount -t vfat -o ro $p /run/vm-slot 2>/dev/null && { UVER=$(cat /run/vm-slot/version 2>/dev/null); umount /run/vm-slot; };; esac
+CPU=$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1 | sed 's/,/,,/g')
+case $(sed -n 's/^vendor_id[[:space:]]*: //p' /proc/cpuinfo | head -1) in
+  GenuineIntel) CPUV="Intel(R) Corporation";; AuthenticAMD) CPUV="Advanced Micro Devices,, Inc.";; *) CPUV="";; esac
+BOARD="$(kv manufacturer "$(dmi board_vendor)")$(kv product "$(dmi board_name)")$(kv version "$(dmi board_version)")"
+set -- -smbios "type=1$(kv manufacturer "$(dmi sys_vendor)"),product=$(p=$(dmi product_name); echo "${p:-NFX250}"),family=nfx250-ucpe" \
+  -smbios "type=3$(kv manufacturer "$(dmi chassis_vendor)")" \
+  -smbios "type=4$(kv manufacturer "$CPUV")$(kv version "$CPU")" \
+  -smbios "type=11,value=nfx250-ucpe underlay ${UVER:-unknown version}$( [ -n "$SLOT" ] && echo ",, slot $SLOT")" \
+  -smbios "type=11,value=host firmware: $(dmi bios_vendor) $(dmi bios_version) $(dmi bios_date)" \
+  -smbios "type=11,value=host: $(nproc) threads,, $(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 )) MB RAM"
+[ -n "$BOARD" ] && set -- "$@" -smbios "type=2$BOARD"
+log "guest DMI: $(printf '%s ' "$@" | sed 's/-smbios //g')"
 # read-only port/optics feed (R11b, T53): off unless VM_OPTICS_FEED=1; one virtio-serial port, org.nfx.ports
 FEED=""; [ -s /run/vyos-feed.pid ] && kill $(cat /run/vyos-feed.pid) 2>/dev/null; rm -f /run/vyos-feed.in /run/vyos-feed.out /run/vyos-feed.pid
 if [ "$VM_OPTICS_FEED" = 1 ]; then mkfifo -m 600 /run/vyos-feed.in /run/vyos-feed.out
@@ -131,7 +152,7 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial pty \
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
-  $NET $FEED -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
+  $NET $FEED "$@" -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
   || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; /opt/bcm/fled.sh alm major; exit 1; }
 echo $$ > $CG/cgroup.procs
 # transparent ports whose cable is out start with their link down (the NIC comes up "on")
