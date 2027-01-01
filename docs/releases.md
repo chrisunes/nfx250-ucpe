@@ -5,7 +5,7 @@
 
 | Trigger | Result |
 |---|---|
-| push a tag `v*` | build, test, and a release with `BOOTX64.EFI` and `BOOTX64.EFI.sha256`; the release text holds the sha256 that Admin → `u` asks for |
+| push a tag `v*` | build, test, and a release with `BOOTX64.EFI`, `BOOTX64.EFI.sha256`, `source.tar` and `licenses.tar.gz`; the release text holds the sha256 that Admin → `u` asks for |
 | manual run on a branch | build and test only, nothing is published (the log shows the sha256) |
 | manual run on a tag `v*` | the same as pushing the tag |
 
@@ -14,7 +14,7 @@ git tag v1.0 && git push origin v1.0      # v1.0-rc1 (with a hyphen) becomes a p
 ```
 
 - The image is the `NFX_DATAPATH=vf` release variant: no dev key, no dev address.
-- A release is a draft until both files are up. A published release is never changed: to fix one, use a new tag.
+- A release is a draft until every file is up. A published release is never changed: to fix one, use a new tag.
 - If one host mirrors its tags to the other and both run Actions, both build and publish on their own.
 - No secrets to set up: the job's own token creates the release, and the build step does not get to see it. The
   image is not signed.
@@ -32,8 +32,14 @@ Without `/dev/kvm` in the container the boot test uses emulation, which is slowe
 
 Forgejo reads `.github/workflows` only when `.forgejo/workflows` does not exist, so do not add that directory.
 
-## Before a release is public
+## Source and licenses
 
-Whoever can download the image must also be offered the source of its GPL parts
-([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). The workflow does not attach that source (T133), so keep
-the releases private until it does.
+Whoever can download the image must also get the source of its GPL parts and the license texts
+([THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). `build/ci/package-source.sh` collects both after the build,
+and each release carries them next to the image, so a release can be public:
+
+- `source.tar`: this repository, Buildroot, and the upstream source of every component with the patches applied
+  to it. The script stops if a component is missing.
+- `licenses.tar.gz`: the license texts, Intel's microcode license and the list of components.
+
+Keep both files for as long as the image is offered. The sizes count against the host's limit for release files.
