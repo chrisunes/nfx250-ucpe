@@ -190,20 +190,36 @@ board and chassis vendor and model from the host's DMI, the host CPU model, and 
 the underlay version and slot, the host firmware, threads and RAM (`dmidecode -t 11` in the guest). Serial
 numbers, UUID and asset tag are not passed on. The guest's BIOS entry (type 0) is SeaBIOS, which is what it runs.
 
+**Transparent ports: turn on offloads in the guest.** A transparent port is a virtio NIC whose frames the host
+moves. Router OSes often ship with segmentation and receive offloads off; then every 1500-byte packet crosses
+the host on its own. With them on, the guest hands the host up to 64 kB at a time. Measured at 1 Gbit/s on the
+box: the host's datapath cost fell from 138 % to 113 % of one thread, and the guest's own CPU fell too. On VyOS:
+
+```
+set interfaces ethernet eth2 offload gro
+set interfaces ethernet eth2 offload gso
+set interfaces ethernet eth2 offload sg
+set interfaces ethernet eth2 offload tso
+```
+
+When no port uses a VF, the underlay also lets the NIC write the port's tag in hardware, which saved about
+another 10 % (110 % against 123 %). With a mix of VF and transparent ports it cannot (see Known limitations).
+
 ## Known limitations
 
 - **LACP, LLDP, STP and 802.1X from the guest need a transparent port.** On a VF port the guest can receive
   these frames (destination `01:80:c2:00:00:0x`) but cannot send them. The NIC and the switch pass them; the
   guest's `ixgbevf` driver drops them on purpose. Two ways around this:
   - Set the port to **transparent**. Every frame then passes from any guest: an LACP bond across two such ports
-    negotiates, and LLDP sees its neighbours. The cost is host CPU: 1 Gbit/s in both directions takes about two
-    thirds of one of the 8 host threads.
+    negotiates, and LLDP sees its neighbours. The cost is host CPU: 1 Gbit/s through a loop of two such ports
+    takes about 1.1 of the 8 host threads with the guest's offloads on (see above).
   - Or, if you choose to, run a guest kernel whose `ixgbevf` has the opt-in patch in this repository, with
     `ixgbevf.allow_link_local=1`. That means patching the router OS's kernel on every update; the project does
     not do it for you. See [docs/guest-link-local.md](docs/guest-link-local.md).
-- **While any port is transparent, guest QinQ (an outer 0x88a8 tag) on the VF ports does not work.** The
-  uplinks then also parse 0x88a8 and switch the frame by that tag. QinQ works on transparent ports, and on VF
-  ports while no port is transparent.
+- **With a mix of VF and transparent ports, guest QinQ (an outer 0x88a8 tag) on the VF ports does not work.**
+  The host then tags transparent ports' frames as 0x88a8 in software, so the uplinks also parse 0x88a8 and
+  switch such a frame by that tag. QinQ works on transparent ports, and on VF ports while no port is
+  transparent. When every port is transparent the NIC writes the tag itself and the uplinks stay as they are.
 - **Keep the MAC address the underlay gives each VF.** The switch maps a VF's frames to its port by source MAC.
   A guest that changes the MAC loses that port.
 - **Ethernet pause frames are never forwarded.** They end at the first MAC that sees them.

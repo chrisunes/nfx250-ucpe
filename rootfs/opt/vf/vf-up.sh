@@ -21,7 +21,14 @@ PA=0000:03:00.0; PB=0000:03:00.1; UA=$(nic $PA); UB=$(nic $PB)
 MAP=$(awk '{print $1, $5, $6, $7}' /run/ports.map)
 [ $(echo "$MAP" | wc -l) = 14 ] || { log "no port map in /run/ports.map"; exit 1; }
 
-echo 1 > /sys/module/ixgbe/parameters/underlay_mac_vlan
+# T128: with no port on a VF the NIC can write the S-tag itself. underlay_mac_vlan=0 leaves DMATXCTL.VT at the
+# underlay TPID (0x9100), so a tc 802.1Q push becomes a hardware tag: the NIC inserts it as 0x9100 and keeps TSO
+# (measured: about 10 % less host CPU at 1 Gbit/s, and the uplinks need not parse 0x88a8). VF ports need
+# DMATXCTL.VT = 0x8100 for the guest's own C-tags, and the register is per PF, so any VF port keeps the
+# software 802.1ad tag for all transparent ports. Applied by the PF reset that sriov_numvfs below triggers.
+NVF=$(echo "$MAP" | while read name stag pf vf; do port_mode $name; done | grep -c '^vf$')
+if [ "$NVF" = 0 ]; then HWTAG=1; TAGP=802.1Q; echo 0 > /sys/module/ixgbe/parameters/underlay_mac_vlan
+else HWTAG=0; TAGP=802.1ad; echo 1 > /sys/module/ixgbe/parameters/underlay_mac_vlan; fi
 for d in $PA $PB; do
   echo 0 > /sys/bus/pci/devices/$d/sriov_drivers_autoprobe
   echo 7 > /sys/bus/pci/devices/$d/sriov_numvfs || { log "creating VFs on $d failed"; exit 1; }
@@ -33,8 +40,9 @@ for u in $UA $UB; do $IP link set $u promisc on; done
 # Transparent port (T38): no bridge (a Linux bridge never forwards LACP or pause, T26), only tc:
 #   wire -> guest: the NIC strips the 0x9100 S-tag and hands it over as VLAN <S-tag>, so <PF>.<S-tag> receives
 #                  the port's frames; its ingress redirects every frame, untouched, to the tap
-#   guest -> wire: the tap's ingress pushes the S-tag as 802.1ad (0x88a8; tc cannot write 0x9100, and the
-#                  uplinks accept 0x88a8 as an outer tag while a port is transparent, see below) and redirects to the PF
+#   guest -> wire: the tap's ingress pushes the S-tag and redirects to the PF. With no VF port ($HWTAG=1) as
+#                  802.1Q, which the NIC inserts as 0x9100; else as 802.1ad (0x88a8; tc cannot write 0x9100, and
+#                  the uplinks accept 0x88a8 as an outer tag while a port is transparent, see below)
 # Neither interface carries an address or ARP/IPv6; the host stack never sees these frames.
 tp_up() {   # <index> <PF netdev> <S-tag>
   v=$2.$3; t=vp$1
@@ -43,7 +51,7 @@ tp_up() {   # <index> <PF netdev> <S-tag>
   for d in $v $t; do echo 1 > /proc/sys/net/ipv6/conf/$d/disable_ipv6 2>/dev/null
     $IP link set $d mtu $UMTU arp off up && $TC qdisc replace dev $d clsact || return 1; done
   $TC filter replace dev $v ingress pref 1 matchall action mirred egress redirect dev $t &&
-  $TC filter replace dev $t ingress pref 1 matchall action vlan push protocol 802.1ad id $3 pipe \
+  $TC filter replace dev $t ingress pref 1 matchall action vlan push protocol $TAGP id $3 pipe \
     action mirred egress redirect dev $2
 }
 
@@ -70,7 +78,9 @@ done
 # their S-VLAN. Cost: on VF ports a guest frame that starts with a 0x88a8 tag (guest QinQ) is then switched by
 # that tag instead of the VF's MAC (hardware-notes.md, "Transparent ports").
 n=$(grep -c " transparent$" /run/nfx-ports)
-if [ $n -gt 0 ]; then
+if [ $n -gt 0 ] && [ $HWTAG = 1 ]; then
+  log "$n ports transparent, S-tag written by the NIC (0x9100, T128); map in /run/nfx-ports"
+elif [ $n -gt 0 ]; then
   for p in 28 29; do echo "modify PORT $p 1 OUTER_TPID_ENABLE=6" >> $W/cmd.in; done
   log "$n port(s) transparent (virtio NIC through the host), $((14 - n)) VF(s); map in /run/nfx-ports"
 else log "14 VFs ready (one per front port, not bound on the host), map in /run/nfx-ports"; fi

@@ -367,6 +367,15 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   So the uplinks take an 0x88a8 S-tag from the host, at the cost that guest QinQ (outer 0x88a8) on VF ports is
   switched by its own tag while this is on. On receive the PF's `<PF>.<S-tag>` 8021q device gets the port's
   frames (the NIC strips the 0x9100 tag and reports the VID).
+- **Hardware S-tag for transparent ports when no port uses a VF (T128).** With `underlay_mac_vlan=0`,
+  `DMATXCTL.VT` stays at the underlay TPID after a PF reset, and a tc `vlan push protocol 802.1Q` becomes a
+  hardware tag: the X552 writes it as **0x9100** (tested 2027-01-01: the ge-0/0/2↔3 loop passed while the uplinks
+  parsed 0x9100 and 0x88a8 but not 0x8100 as outer tag, so the frames carried 0x9100). TSO then stays in the NIC.
+  Host datapath cost at ~930 Mbit/s through the loop, guest offloads on, 3 runs each alternating on the same
+  PF state: 802.1Q hardware tag 105-115 % of one thread (mean 110), 802.1ad software tag 118-127 % (mean 123).
+  Not usable with any VF port: `DMATXCTL.VT` is per PF and VF ports need 0x8100 for the guest's own C-tags (T36).
+- **ixgbe refuses XDP while SR-IOV is on** (`ixgbe_xdp_setup`, kernel 6.12: `-EINVAL` when
+  `IXGBE_FLAG_SRIOV_ENABLED`), so the transparent path cannot use native XDP on the PF (T128).
 - **Do not use the SDK's `port <p> enable=0/1` once the SDK has detached** (seen 2026-12-30 on ge-0/0/8):
   disabling clears the port's bit in `EPC_LINK_BMAP` and puts its MAC in reset (`COMMAND_CONFIG`
   `0x1c0005b` -> `0x1c02058`: SW_RESET set, TX_ENA/RX_ENA clear); enabling brings the PHY link back but neither
