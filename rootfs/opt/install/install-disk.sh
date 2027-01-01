@@ -153,6 +153,7 @@ install() {
   done
   mount -t ext4 $(part $D 4) $M/cfg || die "cannot mount the new config area"
   [ -d /cfg ] && cp -a /cfg/. $M/cfg/ 2>/dev/null
+  /opt/install/cfgmodes.sh $M/cfg > /dev/null   # the stick's vfat gives every file 0755 (T129)
   echo "good=A since=$(date +%s)" > $M/cfg/slot.state; sync; umount $M/cfg
   if [ -n "$GUEST" ] && [ -d /mnt/usb/vyos ]; then
     mount -t ext4 $(part $D 5) $M/vm || die "cannot mount the new VM area"

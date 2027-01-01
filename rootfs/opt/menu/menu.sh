@@ -3,7 +3,7 @@
 # /etc/inittab and started again whenever it ends, so the console never falls through to a shell.
 # Ctrl-C / Ctrl-\ / Ctrl-Z only redraw the menu. A root shell is reachable only through Admin.
 # Admin (R18, R22, T43): gated by the admin password. There is no default: the first time Admin is opened the
-# password is set. Stored as a sha512-crypt hash in /cfg/admin.pw (root only); 3 s delay after a wrong one.
+# password is set. Stored as a sha512-crypt hash in /cfg/admin.pw (mode 0600, T129); 3 s delay after a wrong one.
 # First-boot setup (R19, T44): with no admin password yet the menu starts with a guided setup (password, guest
 # OS, port map, VM hardware, switch and guest, optional install to disk). It can be put off to the next boot
 # and run again from Admin.
@@ -22,7 +22,7 @@ setpw() {
   [ ${#a} -ge 8 ] || { echo "Too short."; return 1; }
   readpw "Repeat it: "; [ "$p" = "$a" ] || { echo "They differ."; return 1; }
   h=$(hash "$a") && [ -n "$h" ] || { echo "Could not hash the password."; return 1; }
-  umask 077; printf '%s\n' "$h" > $PW.new && mv $PW.new $PW && sync && echo "Admin password set."
+  umask 077; printf '%s\n' "$h" > $PW.new && chmod 600 $PW.new && mv $PW.new $PW && sync && echo "Admin password set."
 }
 
 auth() {

@@ -2,7 +2,8 @@
 # Install test (T70, T82): boot $NFX_BUILD/BOOTX64.EFI (a DEV build: menu entry d opens a shell) in QEMU from a USB
 # stick with an 8 GiB SATA disk attached, run install-disk.sh on that disk over the serial console (A/B layout), then
 # with the SATA disk only: boot slot A through the UEFI entry the installer wrote, switch to slot B with BootNext and
-# check that config and guest storage are the same, then boot with fresh UEFI variables (NFXESP fallback path).
+# check that config and guest storage are the same, that the copied config is 0644 with the admin hash 0600 and
+# that a boot puts widened modes back (T129: admin.pw 0600, ssh/ 0700, its files 0600), then boot with fresh UEFI variables (NFXESP fallback path).
 # Needs: qemu-system-x86 ovmf python3.
 set -uo pipefail
 E=$NFX_BUILD/install-test; rm -rf "$E"; mkdir -p "$E/stick/EFI/BOOT" "$E/stick/nfx-config" "$E/stick/vyos"
@@ -70,13 +71,13 @@ run disk vars <<EOF
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A') SLOT=\$(/opt/install/slot.sh current)"; $X next \$($X find 'NFX B'); echo SW-\$((3*21))
+send|cat /cfg/marker /vm/vyos/marker; grep -E ' /(cfg|vm) ' /proc/mounts | cut -d' ' -f1-3; $I slots; echo "CUR-A=\$($X list | sed -n 's/^BootCurrent: //p') A=\$($X find 'NFX A') SLOT=\$(/opt/install/slot.sh current)"; $X next \$($X find 'NFX B'); stat -c 'MODE1 %a %n' /cfg/admin.pw /cfg/marker; chmod 755 /cfg/admin.pw; mkdir -p /cfg/ssh; echo k > /cfg/ssh/authorized_keys; chmod 755 /cfg/ssh /cfg/ssh/authorized_keys; echo SW-\$((3*21))
 wait|SW-63
 send|reboot
 wait|1) Enter VM serial console
 send|d
 wait|'exit' returns to the menu
-send|cat /cfg/marker /vm/vyos/marker; $I slots; echo "CUR-B=\$($X list | sed -n 's/^BootCurrent: //p') B=\$($X find 'NFX B') SLOT=\$(/opt/install/slot.sh current)"; echo CHECK-\$((4*21))
+send|cat /cfg/marker /vm/vyos/marker; stat -c 'MODE2 %a %n' /cfg/admin.pw /cfg/ssh /cfg/ssh/authorized_keys /cfg/marker; $I slots; echo "CUR-B=\$($X list | sed -n 's/^BootCurrent: //p') B=\$($X find 'NFX B') SLOT=\$(/opt/install/slot.sh current)"; echo CHECK-\$((4*21))
 wait|CHECK-84
 send|poweroff -f
 EOF
@@ -93,6 +94,7 @@ r3=$?
 grep -a -E 'install-disk|NEG[12]=|INSTALL-RC=|sd[ab] ' "$E/install.log" | grep -v '^.*# ' | cut -c1-150
 grep -a -E '^EB |UEFI:' "$E/install.log" | cut -c1-150
 grep -a -E 'nfx-ucpe: (config|guest storage)|^kept|^guest|^/dev/sda|Kernel panic|  slot |^CUR-' "$E/disk.log" | cut -c1-150
+tr -d '\r' < "$E/disk.log" | grep -a -E '^MODE[12] |config: mode' | grep -v stat
 grep -a -E '^kept|^/dev/sda|^FB-SLOT=' "$E/fallback.log" | sed 's/^/fallback: /'
 ab() { tr -d '\r' < "$E/disk.log" | grep -a -o "^CUR-$1=[0-9A-F]* $1=[0-9A-F]*" | head -1; }
 same() { set -- $(ab $1 | tr '=' ' '); [ -n "${2:-}" ] && [ "$2" = "${4:-}" ]; }
@@ -104,5 +106,8 @@ sgdisk -v "$E/disk.img" | head -2
   && [ $(grep -ac '^kept' "$E/disk.log") -ge 2 ] && [ $(grep -ac '^guest' "$E/disk.log") -ge 2 ] && ! grep -aq 'Kernel panic' "$E/disk.log" \
   && grep -aq '^EB Boot[0-9A-F]*  NFX A' "$E/install.log" && grep -aq '^EB Boot[0-9A-F]*  NFX B' "$E/install.log" \
   && same A && same B && grep -aq '^CUR-A=.* SLOT=A' "$E/disk.log" && grep -aq '^CUR-B=.* SLOT=B' "$E/disk.log" && grep -aq 'slot A .*version t82-test .*running, good' "$E/disk.log" && grep -aq 'slot B .*version t82-test .*running' "$E/disk.log" \
+  && M=$(tr -d '\r' < "$E/disk.log") && echo "$M" | grep -aqx 'MODE1 600 /cfg/admin.pw' && echo "$M" | grep -aqx 'MODE1 644 /cfg/marker' \
+  && echo "$M" | grep -aqx 'MODE2 600 /cfg/admin.pw' && echo "$M" | grep -aqx 'MODE2 700 /cfg/ssh' \
+  && echo "$M" | grep -aqx 'MODE2 600 /cfg/ssh/authorized_keys' && echo "$M" | grep -aqx 'MODE2 644 /cfg/marker' \
   && grep -aq '^kept' "$E/fallback.log" && grep -aq '^/dev/sda4' "$E/fallback.log" \
   && echo PASS || { echo FAIL; exit 1; }

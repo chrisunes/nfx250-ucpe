@@ -44,8 +44,10 @@ disk() { d=${1#/dev/}; [ -e /sys/class/block/$d/partition ] && basename "$(readl
 ours() { [ -n "$1" ] || return 1; o=$(disk $1); e=$(findfs LABEL=NFXESP 2>/dev/null)
   [ "$(cat /sys/block/${o:-${1#/dev/}}/removable 2>/dev/null)" = 1 ] || { [ -n "$o" ] && [ -n "$e" ] && [ "$o" = "$(disk $e)" ]; }; }
 C=$(findfs LABEL=NFXCFG 2>/dev/null)
-if ours "$C" && { mount -t ext4 -o rw,noatime $C /cfg 2>/dev/null || mount -t vfat -o rw,noatime,flush $C /cfg; }; then
+if ours "$C" && { mount -t ext4 -o rw,noatime $C /cfg 2>/dev/null || mount -t vfat -o rw,noatime,flush,fmask=0177,dmask=0077 $C /cfg; }; then
   log "config: $C (NFXCFG)"
+  # secrets root-only, no execute bits (T129): files copied from the stick arrive as 0755
+  /opt/install/cfgmodes.sh /cfg | while read -r f; do log "config: mode $f"; done
 elif grep -q ' /mnt/usb ' /proc/mounts && mkdir -p /mnt/usb/nfx-config && mount --bind /mnt/usb/nfx-config /cfg; then
   log "config: nfx-config/ on the boot stick"
 else
