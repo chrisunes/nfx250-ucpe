@@ -20,7 +20,7 @@ from their upstream sites at build time; a built image contains them, each under
 | flashrom | from the Buildroot release | flashrom.org | GPL-2.0 | `/sbin/flashrom` |
 | pciutils (libpci, used by flashrom) | from the Buildroot release | kernel.org | GPL-2.0 | `/lib/libpci.so.3` |
 | Intel CPU microcode (`06-56-03` only; binary, not built from source) | see `build/versions.env` | github.com/intel/Intel-Linux-Processor-Microcode-Data-Files | Intel's microcode license (redistribution allowed; `license` file in that repository) | built into the kernel (`intel-ucode/06-56-03`) |
-| Dropbear (dev builds only) | from the Buildroot release | matt.ucc.asn.au/dropbear | MIT-style | `/bin/dropbearmulti` |
+| Dropbear (SSH, off unless turned on) | from the Buildroot release | matt.ucc.asn.au/dropbear | MIT-style | `/bin/dropbearmulti` |
 
 Anyone distributing a built image must meet these licenses, including providing the corresponding source for the
 GPL components (the pinned versions in `build/versions.env` and the upstream URLs above identify it).

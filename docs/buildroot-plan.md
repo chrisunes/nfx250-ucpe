@@ -54,7 +54,7 @@ rootfs/                             the underlay's own files (overlay)
 | VMM | QEMU, KVM only, seccomp | guest `ethtool` speed and link state on transparent ports ([vmm-decision.md](vmm-decision.md)) |
 | VF setup | `ip` and `tc` from iproute2 | BusyBox `ip` cannot set VF options |
 | switch | OpenBCM `bcm.user` for the BCM56063 (Greyhound) only, plus its BDE modules | the largest component; trimmed to one chip family |
-| dev extras | dropbear only in dev images (`NFX_DEV_SSH_PUBKEY`) | release images have no network service (R20) |
+| SSH | dropbear in every image; release images start it only when turned on in Admin (T126), dev images (`NFX_DEV_SSH_PUBKEY`) at boot on a fixed address | R20 |
 | left out | IPv6, unused drivers and filesystems, package manager, interpreters | size and attack surface |
 
 Sizes and their history: [image-size.md](image-size.md).

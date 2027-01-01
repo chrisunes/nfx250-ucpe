@@ -1,5 +1,5 @@
 # nfx250-ucpe underlay (T10, T110; docs/buildroot-plan.md). Buildroot builds the toolchain (musl), the kernel
-# (our config and patches), BusyBox, the static-free userland (ip/tc, flashrom, dev-only dropbear), OpenBCM, and
+# (our config and patches), BusyBox, the static-free userland (ip/tc, flashrom, dropbear), OpenBCM, and
 # QEMU (KVM only) with SeaBIOS from source. build/image/ assembles the image from $NFX_BUILD/br.
 BR2_x86_64=y
 BR2_x86_x86_64=y
@@ -39,7 +39,7 @@ BR2_PACKAGE_IPROUTE2=y
 # flashrom, internal programmer only (external.mk), for the documented Secure Boot unlock
 BR2_PACKAGE_PCIUTILS=y
 BR2_PACKAGE_FLASHROM=y
-# dropbear: dev images only (NFX_DEV_SSH_PUBKEY); release images do not contain it (R20)
+# dropbear: off unless the owner turns SSH on at the console (ssh.sh, R20, T126)
 BR2_PACKAGE_DROPBEAR=y
 # BR2_PACKAGE_DROPBEAR_CLIENT is not set
 BR2_PACKAGE_QEMU=y

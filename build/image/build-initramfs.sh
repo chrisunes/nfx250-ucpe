@@ -1,8 +1,9 @@
 #!/bin/bash
 # Assemble the underlay initramfs from rootfs/ plus the components Buildroot built (build/buildroot.sh, T10, T110)
 # in $NFX_BUILD/br/target: busybox (static), bcm.user + BDE modules + LED program, ip/tc, flashrom, QEMU,
-# dropbear (dev only). Programs other than busybox are linked against musl: their libraries go into /lib.
-#   NFX_DEV_SSH_PUBKEY=<file>  DEV BUILDS ONLY: add dropbear and this public key (key-only root SSH)
+# dropbear (off unless turned on at the console, T126). Programs other than busybox are linked against musl: their libraries go into /lib.
+#   NFX_DEV_SSH_PUBKEY=<file>  DEV BUILDS ONLY: mark the image as dev (/etc/nfx-dev) and add this public key
+#                              (key-only root SSH at boot on nfx.dev.mgmt, and the passwordless menu shell)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); . "$HERE/../versions.env"; REPO=$(cd "$HERE/../.." && pwd)
 R=$NFX_BUILD/rootfs; T=$NFX_BUILD/br/target
@@ -46,15 +47,17 @@ cp -r "$REPO/rootfs/opt/menu" "$R/opt/"
 cp -r "$REPO/rootfs/opt/install" "$R/opt/"
 chmod 755 "$R"/opt/bcm/*.sh "$R"/opt/vm/*.sh "$R"/opt/menu/*.sh "$R"/opt/install/*.sh
 
+# SSH server (T126): key-only dropbear, started only by /opt/vm/ssh.sh (Admin -> h); no scp, no client
+cp "$T/usr/sbin/dropbear" "$R/bin/dropbearmulti"   # Buildroot installs the multi-binary as dropbear
+for p in dropbear dropbearkey; do ln -s dropbearmulti "$R/bin/$p"; done
 if [ -n "${NFX_DEV_SSH_PUBKEY:-}" ]; then
-  echo "DEV BUILD: adding dropbear + $(cut -d' ' -f1,3 "$NFX_DEV_SSH_PUBKEY")"
-  cp "$T/usr/sbin/dropbear" "$R/bin/dropbearmulti"   # Buildroot installs the multi-binary as dropbear
-  for p in dropbear dropbearkey scp; do ln -s dropbearmulti "$R/bin/$p"; done
+  echo "DEV BUILD: dev marker + $(cut -d' ' -f1,3 "$NFX_DEV_SSH_PUBKEY")"
+  : > "$R/etc/nfx-dev"; ln -s dropbearmulti "$R/bin/scp"
   # host keys are made at each boot (dropbear -R) in RAM
   ln -s /run/dropbear "$R/etc/dropbear"; mkdir -p "$R/root/.ssh"; cp "$NFX_DEV_SSH_PUBKEY" "$R/root/.ssh/authorized_keys"
   chmod 700 "$R/root" "$R/root/.ssh"; chmod 600 "$R/root/.ssh/authorized_keys"
 fi
-libs "$R/opt/bcm/bcm.user" "$R/opt/vf/ip" "$R/opt/vf/tc" "$R/sbin/flashrom" $(ls "$R/bin/dropbearmulti" 2>/dev/null)
+libs "$R/opt/bcm/bcm.user" "$R/opt/vf/ip" "$R/opt/vf/tc" "$R/sbin/flashrom" "$R/bin/dropbearmulti"
 # QEMU's libraries that /lib already holds (same bytes) become links to them: one copy of each
 for l in "$R"/opt/qemu/lib/*; do [ -L "$l" ] && continue; b=/lib/$(basename "$l")
   if cmp -s "$l" "$R$b"; then ln -sf "$b" "$l"; echo "opt/qemu/lib/$(basename "$l") -> $b"; fi; done

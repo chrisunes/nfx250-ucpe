@@ -179,8 +179,11 @@ straight to the guest. The underlay is isolated from the (internet-facing) guest
 
 ## 4. Security / minimal attack surface (non-functional, mandatory)
 
-- **R20** **No remote services** on the underlay (no SSH, web, or API). Remote management is
-  the guest's responsibility.
+- **R20** **No remote service unless the owner turns it on at the console.** By default the underlay
+  listens on nothing, has no address and sends nothing from the mgmt port. The one remote service is SSH
+  (T126): off by default, turned on in Admin, key-only, no forwarding, and a login runs the console menu (R21);
+  it can be on until reboot or always, with an optional timeout. An address is taken only while a download, an
+  upgrade or SSH needs it (T125). No web or API service. Remote management of the network is the guest's job.
 - **R21** The CLI menu **is the login shell** on the serial TTY — **no shell escape**. A root
   shell is reachable only via the admin-gated `Recovery root shell` option.
 - **R22** **Admin password**: no hardcoded default; first boot forces a set or generates a

@@ -21,9 +21,9 @@ mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs -o mode=1777 tmpfs /tmp
 hostname nfx-ucpe; ip link set lo up
 # no kernel addresses or kernel log for non-root (P6; the underlay has only root anyway; the kernel has no BPF, T114)
 for s in kptr_restrict=2 dmesg_restrict=1; do echo ${s#*=} > /proc/sys/kernel/${s%=*}; done 2>/dev/null
-# Underlay messages (all nfx-* scripts) go to /run/nfx.log, readable from the menu; dev builds (dropbear in the
+# Underlay messages (all nfx-* scripts) go to /run/nfx.log, readable from the menu; dev builds (/etc/nfx-dev in the
 # image) also print them on the console, release builds keep the console quiet (R17a, T49).
-if [ -x /bin/dropbear ]; then ln -s /dev/console /run/nfx-console; else ln -s /dev/null /run/nfx-console; fi
+if [ -e /etc/nfx-dev ]; then ln -s /dev/console /run/nfx-console; else ln -s /dev/null /run/nfx-console; fi
 log() { echo "nfx-ucpe: $*" | tee -a /run/nfx.log > /run/nfx-console; }
 arg() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | tail -1; }
 log "kernel $(uname -r) up, root read-only"
@@ -75,7 +75,7 @@ fi
 # vm-up.sh) sits on the mgmt LAN with an address of its own (T55). The bridge keeps the I210's MAC, so adding
 # the tap does not change it. The underlay itself has an address on it only in dev builds (nfx.dev.mgmt);
 # otherwise it sends nothing there (no IPv6, no STP).
-MG=""; IP=""; [ -x /bin/dropbear ] && IP=$(arg nfx.dev.mgmt)   # release images (no dropbear) ignore it (R20)
+MG=""; IP=""; [ -e /etc/nfx-dev ] && IP=$(arg nfx.dev.mgmt)   # release images ignore it (R20)
 for n in /sys/class/net/*; do
   [ "$(basename "$(readlink -f "$n/device" 2>/dev/null)" 2>/dev/null)" = "0000:08:00.0" ] && MG=$(basename "$n"); done
 grep -q nfx.test=qemu /proc/cmdline && { MG=eth0; IP=10.0.2.15/24; }
@@ -89,12 +89,14 @@ fi
 if [ -n "$MG" ] && [ -n "$IP" ]; then
   ip addr add "$IP" dev mgmt
   log "mgmt $IP (dev build)"
-  if [ -x /bin/dropbear ] && [ -s /root/.ssh/authorized_keys ]; then
+  if [ -e /etc/nfx-dev ] && [ -s /root/.ssh/authorized_keys ]; then
     mkdir -p /run/dropbear   # /etc/dropbear links here: host keys live in RAM
     dropbear -R -s -p "${IP%/*}:22" 2>/run/dropbear.log; log "dropbear rc=$? (key-only, dev build)"
   fi
 fi
 # A/B slots (T92): on a trial boot, the health check confirms this slot or reboots into the known-good one
 [ -x /opt/install/slot.sh ] && setsid /opt/install/slot.sh boot > /dev/null 2>&1 < /dev/null &
+# SSH (T126): off unless the owner turned it on at the console with "keep on after a reboot"
+setsid /opt/vm/ssh.sh boot > /dev/null 2>&1 < /dev/null &
 log "READY"
 exec /sbin/init

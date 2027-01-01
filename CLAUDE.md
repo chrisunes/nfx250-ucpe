@@ -45,7 +45,7 @@ before touching the switch, kernel or boot path. Do not re-derive what is writte
 - Serial console: the owner runs `tools/com-bridge.ps1`, which owns the COM port. Agents use the control port
   `127.0.0.1:3334`; never open the COM port directly. The owner watches read-only on `127.0.0.1:3333` and can
   type only while `tools/allow-user-write.flag` exists — create it when the owner must type, remove it after.
-- Dev images may enable key-only SSH on the mgmt port (`NFX_DEV_SSH_PUBKEY`, `NFX_DEV_MGMT`); release images
-  must not (R20).
+- Dev images start key-only SSH on a fixed mgmt address at boot (`NFX_DEV_SSH_PUBKEY`, `NFX_DEV_MGMT`); release
+  images start SSH only when the owner turns it on at the console (Admin → `h`, R20, T126).
 - VyOS guest console: `/opt/vm/console.sh` on the underlay (Ctrl-X detaches); scripted with
   `/opt/vm/vycmd.sh <secs> <file>`. Stop the guest cleanly with `/opt/vm/vm-down.sh`.

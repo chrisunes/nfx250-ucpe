@@ -166,6 +166,7 @@ See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-in
 | `9` | port discovery |
 | `g` | guest image by URL |
 | `n` | the underlay's mgmt address: DHCP (default) or static address, gateway and DNS |
+| `h` | SSH to the underlay: on / off, keys by pasting or from a URL (see below) |
 | `p` | port datapath: a screen to set each port, or all of them, to VF or transparent |
 | `u` / `v` | upgrade the underlay / show both slots and their state (the upgrade needs an SSD install and refuses when booted from the stick) |
 | `s` | first-boot setup again |
@@ -176,6 +177,16 @@ Changes to the port datapath take effect at the next boot.
 upgrade by URL takes an address on the mgmt port for as long as it runs and gives it back; while nothing holds
 it, the underlay sends nothing from that port. The address comes by DHCP (renewed while held, released
 afterwards) or is a static one set under Admin → `n`.
+
+**SSH to the underlay** (Admin → `h`) is off by default, as on an ESXi host. Turning it on asks whether it
+stays on after a reboot (the default is until the next reboot) and after how many minutes it turns itself off
+(0 = never). While it is on the underlay holds a mgmt address (above) and listens on port 22 there. It is
+key-only: no passwords, no port or stream forwarding, and a login opens this same menu (`q` logs out), so the
+root shell still needs the admin password. Keys live in `/cfg/ssh/authorized_keys`; add one by pasting it, or
+from a URL such as `https://github.com/<user>.keys`. The download is not certificate-checked, so the menu shows
+each key's SHA256 fingerprint (as `ssh-keygen -l` prints it) and stores only the ones you accept. The host key
+is made the first time SSH is turned on and kept in `/cfg/ssh`. Turning SSH off, or the timeout, ends the
+sessions and gives the address back.
 
 **Port datapath screen** (Admin → `p`):
 

@@ -8,7 +8,9 @@
 # OS, port map, VM hardware, switch and guest, optional install to disk). It can be put off to the next boot
 # and run again from Admin.
 trap ':' INT QUIT TSTP       # caught, not ignored: programs started from here get the default signals back
-DEV=; [ -x /bin/dropbear ] && DEV=1
+DEV=; [ -e /etc/nfx-dev ] && DEV=1
+# an SSH login (T126, ssh.sh runs this menu as a forced command): q logs out and the end of input ends it
+SSH=; [ -n "${SSH_CONNECTION:-}" ] && SSH=1
 PW=/cfg/admin.pw
 
 readpw() { stty -echo 2>/dev/null; printf '%s' "$1"; read -r p; stty echo 2>/dev/null; echo; }
@@ -66,6 +68,38 @@ net_ui() {
     *) return;;
   esac
   echo "  Used the next time the address is taken."; }
+
+# SSH to the underlay (T126): off unless turned on here; key-only, a login runs this menu
+ssh_ui() {
+  S=/opt/vm/ssh.sh
+  while :; do
+    printf '\n  %s\n  Mgmt address: %s\n' "$($S status)" "$(/opt/vm/mgmt.sh status)"
+    printf '  1) Turn on  2) Turn off  3) Add a key (paste)  4) Add keys from a URL  5) List keys  6) Remove a key\n  empty: back > '
+    read -r c || return
+    case $c in
+      1) printf '  Keep SSH on after a reboot? y/N: '; read -r a; case $a in y|Y) a=1;; *) a=0;; esac
+         printf '  Turn it off after how many minutes? 0 = never [0]: '; read -r t
+         $S on $a "${t:-0}" ;;
+      2) [ -n "${SSH_CONNECTION:-}" ] && echo "  This ends your own SSH session too."
+         printf '  Turn SSH off? y/N: '; read -r a; case $a in y|Y) $S off "turned off in the menu";; esac ;;
+      3) echo "  Paste one public key line (ssh-ed25519 AAAA... comment):"; read -r k
+         [ -n "$k" ] || continue
+         f=$($S key fp "$k") || { echo "  Refused: $f"; continue; }
+         printf '  %s\n  Add this key? y/N: ' "$f"; read -r a; case $a in y|Y) $S key add "$k";; esac ;;
+      4) printf '  URL (e.g. https://github.com/<user>.keys), empty cancels: '; read -r u; [ -n "$u" ] || continue
+         echo "  The download is not certificate-checked: compare each fingerprint with the one you expect."
+         $S key fetch "$u" || continue
+         while read -r k <&3; do
+           printf '  %s %s\n  Add this key? y/N: ' "${k%% *}" "$($S key fp "$k")"; read -r a
+           case $a in y|Y) $S key add "$k";; esac
+         done 3< /run/ssh-fetched; rm -f /run/ssh-fetched ;;
+      5) $S key list | sed 's/^/  /' ;;
+      6) $S key list | sed 's/^/  /'; printf '  Remove which number? empty: none: '; read -r n
+         [ -n "$n" ] && $S key del "$n" ;;
+      "") return ;;
+      *) echo "  unknown choice: $c" ;;
+    esac
+  done; }
 
 # underlay A/B slots (T94, R36): what runs, what each slot holds, the last trial result
 slots_ui() {
@@ -189,7 +223,7 @@ setup() {
 }
 admin_menu() {
   while :; do
-    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  n) Underlay mgmt address (DHCP or static)\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
+    printf '\n  Admin\n\n  1) (Re)start the VM\n  2) Stop the VM\n  3) VM hardware (vCPUs, RAM, optics feed)\n  4) Install to on-board disk\n  5) Change admin password\n  6) Reboot the box\n  7) Power off the box\n  8) Recovery root shell\n  9) Port discovery (plug a cable into each port)\n  g) Guest image by URL\n  n) Underlay mgmt address (DHCP or static)\n  h) SSH to the underlay (off by default)\n  p) Port datapath (VF or transparent)\n  u) Upgrade underlay\n  v) Underlay slots and version\n  s) First-boot setup again\n  b) Back\n\n> '
     read -r c || return
     case $c in
       1) /opt/vm/vm-down.sh; /opt/vm/vm-up.sh ;;
@@ -203,6 +237,7 @@ admin_menu() {
       9) /opt/menu/discover.sh ;;
       g|G) fetch_ui ;;
       n|N) net_ui ;;
+      h|H) ssh_ui ;;
       p|P) ports_ui ;;
       u|U) upgrade_ui ;;
       v|V) slots_ui ;;
@@ -222,22 +257,22 @@ lock() {
 # from here on underlay messages go only to /run/nfx.log (menu 4), never over the menu, dev builds too
 [ -L /run/nfx-console ] && ln -sf /dev/null /run/nfx-console
 # once per boot (the menu is restarted by init): put off until the next boot when declined
-[ -s $PW ] || [ -e /run/setup-shown ] || { : > /run/setup-shown; setup; }
+[ -n "$SSH" ] || [ -s $PW ] || [ -e /run/setup-shown ] || { : > /run/setup-shown; setup; }
 
 while :; do
   s=$(/opt/install/slot.sh status 2>/dev/null); [ -n "$s" ] && printf '\n  ! %s\n' "$s"   # A/B upgrade result (T92)
-  printf '\n  nfx-ucpe  %s\n\n  1) Enter VM serial console\n  2) Port status / optics\n  3) Admin\n  4) Underlay log\n  q) Lock\n' \
-    "$(cut -d' ' -f1 /proc/uptime | cut -d. -f1 | awk '{printf "up %dd %02d:%02d", $1/86400, $1%86400/3600, $1%3600/60}')"
+  printf '\n  nfx-ucpe  %s\n\n  1) Enter VM serial console\n  2) Port status / optics\n  3) Admin\n  4) Underlay log\n  q) %s\n' \
+    "$(cut -d' ' -f1 /proc/uptime | cut -d. -f1 | awk '{printf "up %dd %02d:%02d", $1/86400, $1%86400/3600, $1%3600/60}')" "$( [ -n "$SSH" ] && echo 'Log out' || echo Lock)"
   [ -n "$DEV" ] && printf '  d) DEV BUILD: recovery root shell without password\n'
   printf '\n> '
-  read -r c || { sleep 1; continue; }
+  read -r c || { [ -n "$SSH" ] && exit 0; sleep 1; continue; }
   case $c in
     1) /opt/vm/console.sh ;;
     2) /opt/menu/ports.sh ;;
     3) auth && admin_menu ;;
     4|l|L) echo; tail -n 40 /run/nfx.log 2>/dev/null || echo "(no log yet)" ;;   # plain tail: no pager, no escape
     d) [ -n "$DEV" ] && { echo "DEV BUILD: recovery root shell, 'exit' returns to the menu."; ( trap - INT QUIT TSTP; cd /root; exec /bin/sh -l ); } ;;
-    q|Q) lock ;;
+    q|Q) [ -n "$SSH" ] && exit 0; lock ;;
     "") ;;
     *) echo "unknown choice: $c" ;;
   esac

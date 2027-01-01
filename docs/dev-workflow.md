@@ -10,7 +10,7 @@ build host (Linux / WSL) ──── builds BOOTX64.EFI
    │
 workstation ── USB serial ── NFX250 console (9600 8N1)
    │
-test LAN ───────────────── NFX250 mgmt port (dev images only: key-only SSH)
+test LAN ───────────────── NFX250 mgmt port (dev images: key-only SSH at boot)
 ```
 
 - **Front ports**: only test traffic. If a front port carries a real line (an ISP uplink, a production LAN),
@@ -41,7 +41,7 @@ the viewer sees `YOU MAY TYPE NOW` / `read-only again`. Agents never open the CO
 ## Shell access to the underlay (dev images)
 
 A dev image (`NFX_DEV_SSH_PUBKEY`, `NFX_DEV_MGMT`, see the README) starts dropbear with one public key on the
-mgmt port. Release images have no network service (SPEC R20).
+mgmt port. Release images start SSH only when it is turned on at the console (Admin → `h`, SPEC R20, T126).
 
 ```powershell
 ssh -i <private key> -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL root@<mgmt address>
