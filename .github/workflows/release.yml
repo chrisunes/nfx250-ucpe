@@ -62,7 +62,14 @@ jobs:
 
       # a login shell: none of the job's environment (tokens) reaches the build
       - name: Build and boot-test the release image
-        run: runuser -l nfxbuild -c 'PATH=$PATH:/usr/sbin:/sbin NFX_DATAPATH=vf src/build/build.sh'
+        run: |
+          # Buildroot's output goes to a file: show once a minute how far it has come
+          log=/home/nfxbuild/nfx-build/br/build.log
+          while sleep 60 > /dev/null 2>&1; do
+            [ -f $log ] && echo "$(date +%T) step $(grep -ac '>>>' $log): $(grep -a '>>>' $log | tail -n 1 | tr -d '\033' | sed 's/\[2*7m//g')"
+          done &
+          trap "kill $!" EXIT
+          runuser -l nfxbuild -c 'PATH=$PATH:/usr/sbin:/sbin NFX_DATAPATH=vf src/build/build.sh'
 
       - name: Collect the source and the license texts
         run: runuser -l nfxbuild -c 'PATH=$PATH:/usr/sbin:/sbin src/build/ci/package-source.sh'
