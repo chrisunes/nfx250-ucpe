@@ -38,18 +38,27 @@ class Run:
         open(s.d + '/ui.sh', 'w').write(f + '\nports_ui; echo "<LEFT>"\n'); m, sl = pty.openpty()
         fcntl.ioctl(sl, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         # applets first, as in the image: awk, cut and the rest are busybox's
-        os.mkdir(s.d + '/bin'); [os.symlink(bb, s.d + '/bin/' + a) for a in 'awk cut grep wc mv sync sh cat'.split()]
+        os.mkdir(s.d + '/bin'); [os.symlink(bb, s.d + '/bin/' + a) for a in 'awk cut grep wc mv sh cat'.split()]
+        os.symlink('/bin/true', s.d + '/bin/sync')   # save calls it once per port: slow on a busy disk
         s.p = subprocess.Popen([bb, 'sh', s.d + '/ui.sh'], stdin=sl, stdout=sl, stderr=sl, close_fds=True, env={'PATH': s.d + '/bin', 'PORTS_CONF': s.conf}); os.close(sl); s.m = m
-        s.scr = Screen(); s.out = ''; s.read(1.0)
-    def read(s, quiet):
-        n = ''; end = time.time() + quiet
-        while time.time() < end and select.select([s.m], [], [], max(0, end - time.time()))[0]:
-            try: d = os.read(s.m, 65536).decode()
-            except OSError: break
-            if not d: break
-            n += d; end = time.time() + quiet
+        s.scr = Screen(); s.out = ''; s.read(0.3, 'costs host CPU')
+    def busy(s):   # the shell runs, or waits for a program it started
+        try: return open('/proc/%d/stat' % s.p.pid).read().rsplit(')', 1)[1].split()[0] not in 'SZ' or open('/proc/%d/task/%d/children' % (s.p.pid, s.p.pid)).read() != ''
+        except OSError: return False
+    def read(s, least, text=''):   # until the shell has waited for a key for 0.1 s, however slow the host is
+        n = ''; t = time.time(); idle = None
+        while time.time() < t + 30:
+            if select.select([s.m], [], [], 0.01)[0]:
+                try: d = os.read(s.m, 65536).decode()
+                except OSError: break
+                if not d: break
+                n += d; idle = None
+            elif s.busy() or text not in n: idle = None
+            elif idle is None: idle = time.time()
+            elif time.time() > max(t + least, idle + 0.1): break
+        else: s.scr.bad.append('the shell was not idle after 30 s')
         s.scr.feed(n); s.out += n; return len(n)
-    def key(s, k): os.write(s.m, k.encode()); return s.read(1.5 if k == ESC else 0.25)
+    def key(s, k): os.write(s.m, k.encode()); return s.read(1.5 if k == ESC else 0.05)   # a lone Esc: read -t 1
 
 keys = [('up, first row', UP), ('down', DOWN), ('down', 'j'), ('Space', ' '), ('unknown key', 'x'), ('Enter', '\r'), ('down', DOWN), ('Space', ' '), ('Space back', ' '),
         ('save', 's'), ('down', DOWN), ('save again', 's'), ('Space', ' '), ('all transparent', 't'), ('all transparent again', 't'), ('all vf', 'v'), ('all transparent', 't'), ('save', 'S'), ('all vf', 'V')] \
