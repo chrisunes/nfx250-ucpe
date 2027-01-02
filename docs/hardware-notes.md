@@ -232,7 +232,9 @@ Nothing here is copied from vendor firmware or software.
   Raising `IBPPKTSETLIMIT` while in pause and flushing port 0 (`MMUFLUSHCONTROL`) did not release anything: a reboot does.
   With the fix such frames are dropped instead of held (259 of those 593). After the boot with the fix, all ports VF: in
   212 s xe3 took 142 frames and sent 25 out of ge-0/0/9 and 56 out of ge-0/0/11; the 61 others all came from the VF of
-  ge-0/0/11 (117 sent by the guest). What they were is not known (T143).
+  ge-0/0/11 (117 sent by the guest). Which
+  frames they were was not read. Owner's test, 2027-01-02: a macvlan in CHR on that port got no DHCP lease while the port was
+  VF, and got one after the port was set to transparent (T143).
 - **Ingress TDM (solved, T24)**: the SDK programs the ingress (`IARB_TDM_TABLE`) and MMU TDM calendars in
   `_soc_greyhound_tdm_init`, which runs from `soc_mmu_init`, i.e. the diag shell's `init mmu`. Our first `rc.soc`
   had `init soc`, `init misc`, `init bcm` without `init mmu`: `init soc` resets the chip, and

@@ -264,7 +264,7 @@ another 10 % (110 % against 123 %). With a mix of VF and transparent ports it ca
   The host then tags transparent ports' frames as 0x88a8 in software, so the uplinks also parse 0x88a8 and
   switch such a frame by that tag. QinQ works on transparent ports, and on VF ports while no port is
   transparent. When every port is transparent the NIC writes the tag itself and the uplinks stay as they are.
-- **Keep the MAC address the underlay gives each VF.** The switch maps a VF's frames to its port by source MAC. Something in the guest that sends with a MAC of its own (a macvlan, VRRP, a bridge) is therefore expected not to get out of a VF port, and to need a transparent one (Admin → `p`); not confirmed on the box yet (T143).
+- **Keep the MAC address the underlay gives each VF.** The switch maps a VF's frames to its port by source MAC. Anything in the guest that sends with a MAC of its own needs a transparent port (Admin → `p`). Tested with a macvlan: no DHCP lease on a VF port, a lease once the port was transparent. VRRP virtual MACs and bridges in the guest fall under the same rule of the switch, but were not tested.
   A guest that changes the MAC loses that port.
 - **Ethernet pause frames are never forwarded.** They end at the first MAC that sees them.
 - **UEFI boot order on this firmware.** The firmware rebuilds its boot order and leaves out the "NFX A/B"
