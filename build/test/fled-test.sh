@@ -89,5 +89,8 @@ is "said once in the log" "$(grep -c 'not up after 10 minutes' "$R/run/nfx.log")
 run "$die"; : > "$R/run/qemu-slow"; run "$up & sleep 1; $up; /opt/bcm/fled.sh guest; cp /run/reg-0xfc800088 /run/snap; wait"; cp "$R/run/reg-0xfc800088" "$R/run/end"; cp "$R/run/snap" "$R/run/reg-0xfc800088"
 want "during vm-up.sh, after a losing start and a check" amber blink; cp "$R/run/end" "$R/run/reg-0xfc800088"; started "    the start itself" off
 run "$die"; : > "$R/run/qemu-hang"; run "$up & sleep 1; kill -9 \$!"; want "start killed" amber blink; rm "$R/run/qemu-hang"; poll; want "    the next check clears it" amber off
+# the lamp script must never hold the start lock: a start that met it would give up without a word
+run 'rm -f /run/vm-up.pid; (i=0; while [ $i -lt 150 ]; do echo 1 > /run/fled.boot; /opt/bcm/fled.sh guest; i=$((i+1)); done) & n=0; i=0; while [ $i -lt 300 ]; do ( exec 8> /run/vm-up.lock; flock -n 8 ) || n=$((n+1)); i=$((i+1)); done; wait; echo busy=$n'; is "start lock never taken by the lamp script" "$(cat "$W/out")" busy=0
+S bin/pidof 'exit 1'; boot; want "no linkwatch.sh (bridge datapath): up at once" off green; S bin/pidof 'exit 0'
 rm "$R/vm/vyos/vyos.qcow2"; boot; want "no guest installed" amber off
 [ $fail = 0 ] && echo PASS || { echo "last output: $(tail -3 "$W/out")"; echo FAIL; exit 1; }

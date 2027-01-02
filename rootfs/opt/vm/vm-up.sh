@@ -16,7 +16,8 @@ exec 8> /run/vm-up.lock; flock -n 8 || { log "a guest start is already under way
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VM already running"; exit 0; }
 # ALM red when the start fails, wherever that is below; it goes off when a guest runs (fled.sh, T140)
 # The lamps show a booting guest from here on, until its driver is up (linkwatch.sh) or no QEMU came of it (T145)
-RUN=""; trap 'r=$?; [ -n "$RUN" ] || /opt/bcm/fled.sh guest none; [ $r = 0 ] || /opt/bcm/fled.sh alm major guest' EXIT
+# fled.sh looks at vm-up.pid, not at the lock: taking that to test it, even for an instant, would turn a start away
+RUN=""; trap 'r=$?; rm -f /run/vm-up.pid; [ -n "$RUN" ] || /opt/bcm/fled.sh guest none; [ $r = 0 ] || /opt/bcm/fled.sh alm major guest' EXIT; echo $$ > /run/vm-up.pid
 /opt/bcm/fled.sh guest boot
 
 . /opt/vm/guest.sh
@@ -125,8 +126,8 @@ MACH="q35,accel=kvm,i8042=off,usb=off,smbus=off,vmport=off,graphics=off"; [ -n "
 # -daemonize); with no capabilities and no files in the chroot there is nothing to elevate to or start. VFIO pins guest RAM after the drop: the memlock limit is lifted first.
 mkdir -p /run/vm-root; chmod 555 /run/vm-root; ulimit -l unlimited
 JAIL="-sandbox on,obsolete=deny,resourcecontrol=deny -run-with user=${VM_UID:-900}:${VM_UID:-900},chroot=/run/vm-root"
-# QEMU monitor on a pair of FIFOs, not a socket: the underlay listens on nothing (R20, T60). vm-down.sh writes
-# commands to /run/vyos-mon.in and drains /run/vyos-mon.out.
+# QEMU monitor on a pair of FIFOs, not a socket: the underlay listens on nothing (R20, T60).
+# Commands go through mon.sh only, one caller at a time.
 rm -f /run/vyos-mon.in /run/vyos-mon.out; mkfifo -m 600 /run/vyos-mon.in /run/vyos-mon.out
 . /opt/vm/vm-conf.sh   # vCPUs, topology and RAM from /cfg/vm.conf or the host defaults (T48)
 HW=$(vm_qemu_args); log "guest hardware: $HW"
@@ -183,11 +184,11 @@ OFF=""; [ -s /run/nfx-ports ] && while read i name stag dev vf pci mac mode; do
   [ "$mode" = transparent ] && [ "$(cat /run/linkwatch/vf-$dev-$vf 2>/dev/null)" = down ] && OFF="$OFF
 set_link p$i off"
 done < /run/nfx-ports
-[ -n "$OFF" ] && /opt/vm/mon.sh "${OFF#?}" > /dev/null
+[ -n "$OFF" ] && /opt/vm/mon.sh "${OFF#?}" > /dev/null 8>&-
 [ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 8>&- & }
 echo $V > /run/vyos.dir
 log "guest $GUEST started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
-/opt/bcm/fled.sh guest   # MST on (T66)
+pidof linkwatch.sh > /dev/null || /opt/bcm/fled.sh guest up   # bridge datapath: nobody watches for the guest's driver (T145)
 # the guest is up: a mgmt address the underlay held for a guest download (mgmt.sh, T40) is given back
 /opt/vm/mgmt.sh down download > /dev/null
 exit 0

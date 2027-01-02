@@ -33,7 +33,7 @@ case "$1 $2" in
     p=$(cat /run/vyos.pid 2>/dev/null)
     if [ -n "$p" ] && kill -0 $p 2>/dev/null; then rm -f /run/fled.noguest /run/fled.major.guest
       if [ -e /run/fled.boot ] || tr '\0' ' ' < /proc/$p/cmdline | grep -q media=cdrom; then set88 0x300000 0x200000; else set88 0x300000 0x100000; fi
-    elif [ -e /run/fled.boot ] && ! flock -n /run/vm-up.lock true; then set88 0x300000 0x200000   # vm-up.sh is at it
+    elif [ -e /run/fled.boot ] && kill -0 $(cat /run/vm-up.pid 2>/dev/null) 2>/dev/null; then set88 0x300000 0x200000   # vm-up.sh is at it
     else rm -f /run/fled.boot; : > /run/fled.noguest; set88 0x300000 0; fi
     alm;;
   "lamp 0") set88 0x700 0;;
