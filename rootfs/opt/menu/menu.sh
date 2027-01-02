@@ -174,7 +174,7 @@ upgrade_ui() {
   /opt/install/upgrade.sh "$u" "$h" ${v:+--version "$v"}; }
 
 # Port datapath (R40, T108): per front port its own VF or transparent (virtio NIC through the host, passes
-# LACP/LLDP/STP from any guest). Kept in /cfg/ports.conf (portmode.sh), used from the next boot.
+# LACP/LLDP/STP from any guest). Kept in /cfg/ports.conf (portmode.sh), used from the next guest start (T139).
 # A firmware-setup style screen (T122): arrow keys (or j/k) move, Space switches the port under the cursor (not
 # Enter: a serial terminal may send CR LF, which would switch twice),
 # t / v set every port to transparent / vf, s saves, q or Esc leaves (asks if there are unsaved changes).
@@ -187,7 +187,7 @@ ports_ui() {
   nth() { echo $2 | cut -d' ' -f$1; }
   draw() {
     printf '%s[H%s[2J' "$E" "$E"
-    echo "  Port datapath                                                   applies at the next boot"
+    echo "  Port datapath                                                   applies at the next VM start"
     echo "  ----------------------------------------------------------------------------------------"
     i=1; for l in $P; do
       m=$(nth $i "$W"); o=$(nth $i "$S"); ch=" "; [ "$m" = "$o" ] || ch="*"
@@ -215,10 +215,10 @@ ports_ui() {
          W=$(i=1; for w in $W; do [ $i = $c ] && printf ' %s' $m || printf ' %s' $w; i=$((i+1)); done);;
       t|T) W=$(for l in $P; do printf ' transparent'; done);;
       v|V) W=$(for l in $P; do printf ' vf'; done);;
-      s|S) if save; then msg="Saved. Takes effect at the next boot (Admin -> 6)."; else msg="Could not save to /cfg."; fi;;
+      s|S) if save; then msg="Saved. Restart the VM to use it (Admin -> 1); a reboot inside the guest is not enough."; else msg="Could not save to /cfg."; fi;;
       q|Q) [ "$W" = "$S" ] && { echo; return; }
          printf '\n  Unsaved changes: s) save and leave, d) discard and leave, other key stays: '; IFS= read -rsn1 a; echo
-         case $a in s|S) save && echo "  Saved. Takes effect at the next boot (Admin -> 6)."; return;; d|D) return;; esac;;
+         case $a in s|S) save && echo "  Saved. Restart the VM to use it (Admin -> 1); a reboot inside the guest is not enough."; return;; d|D) return;; esac;;
     esac
   done; }
 

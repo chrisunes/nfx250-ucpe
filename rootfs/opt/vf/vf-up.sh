@@ -9,17 +9,30 @@
 # host instead, between <PF>.<S-tag> and a tap for a guest virtio NIC, moved by tc (tp_up below).
 # Writes /run/nfx-ports: <index> <front port> <S-tag> <PF netdev> <VF> <VF PCI address> <MAC> <vf|transparent>
 # Everything lives in RAM; a reboot undoes it. See docs/hardware-notes.md, "X552 SR-IOV VFs".
+# vf-up.sh redo (T139): the same again after a change of ports.conf, run by vm-up.sh (under its lock) while no guest runs. Exit 2 =
+# nothing touched, the old setup still stands; 1 = failed half way (/run/vf.redo stays, the next guest start retries).
 IP=/opt/vf/ip; TC=/opt/vf/tc; W=/run/bcm; UMTU=${UMTU:-9600}
-. /opt/vf/portmode.sh
+. /opt/vf/portmode.sh; . /opt/bcm/sdk.sh; REDO=""; [ "$1" = redo ] && REDO=1
 log() { echo "nfx-vf: $*" | tee -a /run/nfx.log > /run/nfx-console; }   # T49: console only in dev builds
 nic() { for n in /sys/class/net/*; do [ "$(basename "$(readlink -f $n/device 2>/dev/null)" 2>/dev/null)" = "$1" ] && basename $n; done; }
 PA=0000:03:00.0; PB=0000:03:00.1; UA=$(nic $PA); UB=$(nic $PB)
 [ -n "$UA" ] && [ -n "$UB" ] && [ -x $IP ] || { log "X552 ports or $IP missing"; exit 1; }
-[ "$(cat /sys/bus/pci/devices/$PA/sriov_numvfs)" = 0 ] || { log "VFs exist already"; exit 1; }
+if [ -n "$REDO" ]; then
+  [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "a guest runs: ports left as they are"; exit 2; }
+  pidof bcm.user > /dev/null || { log "SDK not running (nfx.sdk=exit): reboot to change the port datapath"; exit 2; }
+else [ "$(cat /sys/bus/pci/devices/$PA/sriov_numvfs)" = 0 ] || { log "VFs exist already"; exit 1; }; fi
 
 # front port -> S-tag, PF, VF index: from the port map (T21, /run/ports.map written by switch-up.sh)
 MAP=$(awk '{print $1, $5, $6, $7}' /run/ports.map)
 [ $(echo "$MAP" | wc -l) = 14 ] || { log "no port map in /run/ports.map"; exit 1; }
+if [ -n "$REDO" ]; then   # back to a NIC without VFs, VLAN devices and taps (their tc rules go with them)
+  : > /run/vf.redo; /opt/bcm/fled.sh alm ok ports   # a failure below raises it again
+  while read i name stag dev vf pci mac m; do
+    [ -e /sys/class/net/$dev.$stag ] && $IP link del $dev.$stag
+    [ -e /sys/class/net/vp$i ] && tunctl -d vp$i > /dev/null
+  done < /run/nfx-ports
+  for d in $PA $PB; do echo 0 > /sys/bus/pci/devices/$d/sriov_numvfs || { log "removing VFs on $d failed"; /opt/bcm/fled.sh alm major ports; exit 1; }; done
+fi
 
 # T128: with no port on a VF the NIC can write the S-tag itself. underlay_mac_vlan=0 leaves DMATXCTL.VT at the
 # underlay TPID (0x9100), so a tc 802.1Q push becomes a hardware tag: the NIC inserts it as 0x9100 and keeps TSO
@@ -31,7 +44,7 @@ if [ "$NVF" = 0 ]; then HWTAG=1; TAGP=802.1Q; echo 0 > /sys/module/ixgbe/paramet
 else HWTAG=0; TAGP=802.1ad; echo 1 > /sys/module/ixgbe/parameters/underlay_mac_vlan; fi
 for d in $PA $PB; do
   echo 0 > /sys/bus/pci/devices/$d/sriov_drivers_autoprobe
-  echo 7 > /sys/bus/pci/devices/$d/sriov_numvfs || { log "creating VFs on $d failed"; exit 1; }
+  echo 7 > /sys/bus/pci/devices/$d/sriov_numvfs || { log "creating VFs on $d failed"; /opt/bcm/fled.sh alm major ports; exit 1; }
 done
 sleep 3   # the PF resets on sriov_numvfs; the KR uplinks come back within ~5 s
 # guests may ask for VF promisc/allmulti (bridging, LLDP ...): ixgbe allows it only while the PF is promiscuous
@@ -56,31 +69,48 @@ tp_up() {   # <index> <PF netdev> <S-tag>
 }
 
 # VF MACs: the unit's own MAC block, base + index, or a per-unit hash where there is none (unitmac.sh, T131)
-: > /run/nfx-ports; i=0
+# nfx-ports appears complete or not at all: linkwatch.sh takes a new one over while it runs
+: > /run/nfx-ports.new; : > $W/vf.cmd; i=0
+[ -n "$REDO" ] && echo "vlan mac clear" > $W/vf.cmd
 echo "$MAP" | while read name stag pf vf; do
   if [ $pf = A ]; then dev=$UA; pci=$PA; else dev=$UB; pci=$PB; fi
   mac=$(/opt/vf/unitmac.sh $i); m=$(port_mode $name)
   if [ $m = transparent ]; then
     # the VF stays unused, its link off; the guest NIC gets the same MAC as the VF would have had
-    $IP link set $dev vf $vf state disable; tp_up $i $dev $stag || { log "transparent setup failed for $name"; /opt/bcm/fled.sh alm major; }
+    $IP link set $dev vf $vf state disable; tp_up $i $dev $stag || { log "transparent setup failed for $name"; /opt/bcm/fled.sh alm major ports; }
   else
-    $IP link set $dev vf $vf mac $mac vlan $stag spoofchk off trust on || { log "VF setup failed for $name"; /opt/bcm/fled.sh alm major; }
-    echo "vlan mac add MACaddress=$mac VLan=$stag Prio=0" >> $W/cmd.in
+    $IP link set $dev vf $vf mac $mac vlan $stag spoofchk off trust on || { log "VF setup failed for $name"; /opt/bcm/fled.sh alm major ports; }
+    echo "vlan mac add MACaddress=$mac VLan=$stag Prio=0" >> $W/vf.cmd
   fi
-  echo "$i $name $stag $dev $vf $(basename "$(readlink /sys/bus/pci/devices/$pci/virtfn$vf)") $mac $m" >> /run/nfx-ports
+  echo "$i $name $stag $dev $vf $(basename "$(readlink /sys/bus/pci/devices/$pci/virtfn$vf)") $mac $m" >> /run/nfx-ports.new
   i=$((i+1))
 done
+mv /run/nfx-ports.new /run/nfx-ports
 # Uplinks xe2/xe3 (PORT table entries 28/29) take outer TPID 0x9100 only (OUTER_TPID_ENABLE bit 1; bit 0 =
 # 0x8100, bit 2 = 0x88a8). With a transparent port they also take 0x88a8, so its frames from the host land on
 # their S-VLAN. Cost: on VF ports a guest frame that starts with a 0x88a8 tag (guest QinQ) is then switched by
 # that tag instead of the VF's MAC (hardware-notes.md, "Transparent ports").
-n=$(grep -c " transparent$" /run/nfx-ports)
+n=$(grep -c " transparent$" /run/nfx-ports); TP=2; [ $n -gt 0 ] && [ $HWTAG = 0 ] && TP=6
+for p in 28 29; do echo "modify PORT $p 1 OUTER_TPID_ENABLE=$TP" >> $W/vf.cmd; done
+sdk "$(cat $W/vf.cmd)" || { log "switch not set up for the ports"; /opt/bcm/fled.sh alm major ports; [ -n "$REDO" ] && exit 1; }
 if [ $n -gt 0 ] && [ $HWTAG = 1 ]; then
   log "$n ports transparent, S-tag written by the NIC (0x9100, T128); map in /run/nfx-ports"
 elif [ $n -gt 0 ]; then
-  for p in 28 29; do echo "modify PORT $p 1 OUTER_TPID_ENABLE=6" >> $W/cmd.in; done
   log "$n port(s) transparent (virtio NIC through the host), $((14 - n)) VF(s); map in /run/nfx-ports"
 else log "14 VFs ready (one per front port, not bound on the host), map in /run/nfx-ports"; fi
+if [ -n "$REDO" ]; then
+  # the PF resets took the uplinks down. The SDK scans only their link (sdk-detach.sh), so on that change it writes
+  # EPC_LINK_BMAP without the front ports, which then forward nothing: put it back once the uplinks are up again,
+  # with the CMIC link scanner words, as xe-speed.sh does.
+  t=0; while [ "$(cat /sys/class/net/$UA/carrier /sys/class/net/$UB/carrier 2>/dev/null | tr -d '\n')" != 11 ]; do
+    t=$((t+1)); [ $t -gt 30 ] && { log "uplinks did not come back"; /opt/bcm/fled.sh alm major ports; exit 1; }; sleep 1; done
+  sleep 2   # the SDK sees the link within its 250 ms scan
+  if [ -f $W/scan.regs ]; then . $W/scan.regs
+    sdk "setreg EPC_LINK_BMAP 0x3c003ffd" || { /opt/bcm/fled.sh alm major ports; exit 1; }
+    mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL
+  fi
+  rm -f /run/vf.redo; log "ports set up again, uplinks back after ${t}s"; exit 0
+fi
 # last switch command done: the SDK hands the chip to the hardware and exits (T54)
 if /opt/bcm/sdk-detach.sh; then /opt/bcm/fled.sh sys ok; else /opt/bcm/fled.sh alm major; fi
 # front-port link -> VF link (T50); it also keeps MST / ALM amber in step with the guest (T66)

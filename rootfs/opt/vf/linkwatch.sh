@@ -18,8 +18,10 @@ B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); R=$(p
 bit() { awk -v l=$1 '$1 == l {print $4}' /run/ports.map; }
 # reads needed to call a port down: 3 for an SFP+ port running 1G now (/run/xe-speed), else 1
 need() { case $1 in xe-*) awk -v l=$1 '$1 == l && $2 != "10G" {print 3; f = 1} END {if (!f) print 1}' /run/xe-speed 2>/dev/null || echo 1;; *) echo 1;; esac; }
-PORTS=""; while read i name stag dev vf pci mac mode; do PORTS="$PORTS $name:$(bit $name):$dev:$vf:$i:$mode"; done < /run/nfx-ports
-mkdir -p /run/linkwatch; . /opt/vf/portspeed.sh
+# the ports, and again when vf-up.sh has set them up anew (T139): every link state is then applied afresh
+gen() { stat -c '%i %Y' /run/nfx-ports 2>/dev/null; }
+ports() { NG=$(gen); PORTS=""; while read i name stag dev vf pci mac mode; do PORTS="$PORTS $name:$(bit $name):$dev:$vf:$i:$mode"; done < /run/nfx-ports; }
+ports; mkdir -p /run/linkwatch; . /opt/vf/portspeed.sh
 # copper link bits; co prints the copper ports that the CMIC calls up but whose speed is not known
 CM=0; for p in $PORTS; do case $p in ge-0/0/[0-9]:*) b=${p#*:}; CM=$((CM | 1 << ${b%%:*}));; esac; done; CU=""
 co() { for p in $PORTS; do case $p in ge-0/0/[0-9]:*) b=${p#*:}; [ $(( (v >> ${b%%:*}) & 1 )) = 1 ] \
@@ -52,6 +54,7 @@ btn() { b=$(devmem 0xfc800093 8 2>/dev/null) || return 1; [ "$b" = 0xFF ] && ret
 btn   # a press from before this boot does not count
 v=$(devmem $R 32); BL=$(brd); BP=$BL; log "board: link bitmap, FPGA 0x84, 0x88 = $BL"
 while :; do
+  [ "$(gen)" = "$NG" ] || { ports; rm -f /run/linkwatch/vf-*; SC=1; }
   k=$(cage)
   if [ $k != $CN ]; then CN=$k; CT=0
   elif [ $k != $C ]; then CT=$((CT+1))

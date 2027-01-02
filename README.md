@@ -171,7 +171,10 @@ See [docs/ab-layout.md](docs/ab-layout.md) and [docs/ssd-install.md](docs/ssd-in
 | `u` / `v` | upgrade the underlay / show both slots and their state (the upgrade needs an SSD install and refuses when booted from the stick) |
 | `s` | first-boot setup again |
 
-Changes to the port datapath take effect at the next boot.
+Changes to the port datapath take effect when the VM is restarted from this menu (`1`); the box stays up. A reboot
+inside the guest is not enough: it keeps the same NICs. All ports are down while the guest restarts, and setting the
+ports up again adds some seconds. MAC addresses and NIC numbers stay the same. (With `nfx.sdk=exit` the box must
+be rebooted instead.)
 
 **Several guests** (Admin → `g`). Each guest has its own name, directory and disk; one runs at a time, on the
 same ports. Choosing another one stops the running guest (it asks first) and leaves its disk as it is, so

@@ -44,6 +44,15 @@ if [ "$1" = auto ]; then
 fi
 [ -e $DISK ] || { rm -f $V/disk-image; $LD $Q/bin/qemu-img create -q -f qcow2 $DISK 3500M && log "created $DISK"; }
 
+# the port datapath was changed in the menu (R40, T139): set the ports up again first, while no guest holds them
+if [ -s /run/nfx-ports ]; then . /opt/vf/portmode.sh
+  if [ -e /run/vf.redo ] || port_modes_changed; then
+    log "port datapath changed: setting the ports up again (about 15 s)"
+    /opt/vf/vf-up.sh redo < /dev/null; r=$?
+    case $r in 0) ;; 2) log "ports not changed (see /run/nfx.log): the guest starts with the old ones";;
+      *) log "port setup failed, see /run/nfx.log: VM not started"; exit 1;; esac
+  fi
+fi
 NET=""
 if [ -s /run/nfx-ports ]; then
 # VF datapath (nfx.datapath=vf, T32): each front port's VF goes to the guest whole, through vfio-pci, at the
