@@ -1,0 +1,46 @@
+ixgbe: show a disabled VF link to VF drivers that do not ask for it (nfx250-ucpe, T141)
+
+`ip link set <PF> vf <n> state disable` stops a VF's traffic, but the PF tells the VF only when it asks
+(IXGBE_VF_GET_LINK_STATE). ixgbevf of older kernels (seen with Linux 5.6, which RouterOS 7 is based on) does not
+ask: it reports the uplink's link (10 Gb/s) as soon as the last mailbox message has the clear-to-send bit (CTS).
+So leave CTS out of the replies and pings to a VF whose link is disabled. Its requests are still carried out, and
+enabling the link restarts the VF as before. Applies on top of 0002.
+
+SPDX-License-Identifier: GPL-2.0-only
+
+--- a/drivers/net/ethernet/intel/ixgbe/ixgbe_sriov.c
++++ b/drivers/net/ethernet/intel/ixgbe/ixgbe_sriov.c
+@@ -1339,7 +1339,13 @@
+ 	else
+ 		msgbuf[0] |= IXGBE_VT_MSGTYPE_ACK;
+ 
+-	msgbuf[0] |= IXGBE_VT_MSGTYPE_CTS;
++	/* A VF driver that does not ask for the link state (ixgbevf before
++	 * IXGBE_VF_GET_LINK_STATE) takes CTS in the last message as link up.
++	 * No CTS for a VF whose link is disabled: it strips the bit before it
++	 * looks at a reply. A NACK keeps it, without CTS the VF would reset.
++	 */
++	if (retval || adapter->vfinfo[vf].link_enable)
++		msgbuf[0] |= IXGBE_VT_MSGTYPE_CTS;
+ 
+ 	ixgbe_write_mbx(hw, msgbuf, mbx_size, vf);
+ 
+@@ -1385,7 +1391,7 @@
+ 	u32 ping;
+ 
+ 	ping = IXGBE_PF_CONTROL_MSG;
+-	if (adapter->vfinfo[vf].clear_to_send)
++	if (adapter->vfinfo[vf].clear_to_send && adapter->vfinfo[vf].link_enable)
+ 		ping |= IXGBE_VT_MSGTYPE_CTS;
+ 	ixgbe_write_mbx(hw, &ping, 1, vf);
+ }
+@@ -1398,7 +1404,8 @@
+ 
+ 	for (i = 0 ; i < adapter->num_vfs; i++) {
+ 		ping = IXGBE_PF_CONTROL_MSG;
+-		if (adapter->vfinfo[i].clear_to_send)
++		if (adapter->vfinfo[i].clear_to_send &&
++		    adapter->vfinfo[i].link_enable)
+ 			ping |= IXGBE_VT_MSGTYPE_CTS;
+ 		ixgbe_write_mbx(hw, &ping, 1, i);
+ 	}

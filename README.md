@@ -228,7 +228,9 @@ numbers, UUID and asset tag are not passed on. The guest's BIOS entry (type 0) i
 
 **Port speed in the guest.** A transparent port shows the front port's real speed and duplex in the guest, and
 follows it while the guest runs: plug in a 100 Mb/s device and the guest's link comes up at 100 Mb/s. No change
-to the guest is needed. A VF port follows only the link, not the speed. Main menu → `2` shows the real speed of
+to the guest is needed. A VF port follows only the link: its speed is always that of the 10G uplink inside the box.
+Guests with an older `ixgbevf` driver (RouterOS 7, for example) used to show link on VF ports without a cable too;
+the underlay now tells them as well that the link is down (T141, not yet tried on the box). Main menu → `2` shows the real speed of
 every port with link, whichever kind it is.
 
 **Transparent ports: turn on offloads in the guest.** A transparent port is a virtio NIC whose frames the host
