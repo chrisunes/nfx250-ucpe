@@ -217,6 +217,8 @@ Nothing here is copied from vendor firmware or software.
   The PHY addresses were found by reading MDIO ID registers 2/3 at all addresses (`phy raw`, read-only).
   The BCM5428x/5429x drivers need `phy_port_primary_and_offset_<port>` (primary port in bits 15:8, lane offset in 7:0).
 - **Uplinks**: xe2/xe3 must be `if=KR an=on` (CL73 autoneg) to link with the X552. With autoneg off the link stays down.
+  Flow control is on in both directions on both (`XLMAC_PAUSE_CTRL` TX/RX enable, X552 `MFLCN` `0xA`): while the
+  switch sends pause, nothing leaves the NIC on that uplink, for any of its front ports (seen on xe3, T142).
 - **Ingress TDM (solved, T24)**: the SDK programs the ingress (`IARB_TDM_TABLE`) and MMU TDM calendars in
   `_soc_greyhound_tdm_init`, which runs from `soc_mmu_init`, i.e. the diag shell's `init mmu`. Our first `rc.soc`
   had `init soc`, `init misc`, `init bcm` without `init mmu`: `init soc` resets the chip, and
@@ -313,6 +315,11 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
 - The VF must be up before its MTU can go above 1500: ixgbevf negotiates the mailbox API (and takes the
   admin MAC) on open.
 - `sriov_numvfs` changes reset the PF: the KR uplink drops and is back at 10G within ~5 s.
+  The SDK's link scan (uplinks only after the hand-over) sees that and writes `EPC_LINK_BMAP` with the CPU, the uplinks
+  and only the front ports that have link then (T139, seen four times: `0x30002c05` with link on ge-0/0/0, 8, 9, 11;
+  `0x3c003ffd` before). A port that gets a cable later would stay out, so `vf-up.sh redo` writes it back.
+- CHR 7.25.3 resets every VF whose link is `disable` about every 4 s (`VF Reset msg received from vf N` in the host's
+  `dmesg`); VFs with link are left alone.
 
 - **Double-VLAN mode does not help (T34, option b).** Setting `DMATXCTL.GDV` (0x04A80 bit 3; upstream ixgbe
   never sets it) on the sending PF, through BAR0 with `build/test/vf/nicreg`:

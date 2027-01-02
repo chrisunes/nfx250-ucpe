@@ -99,9 +99,9 @@ elif [ $n -gt 0 ]; then
   log "$n port(s) transparent (virtio NIC through the host), $((14 - n)) VF(s); map in /run/nfx-ports"
 else log "14 VFs ready (one per front port, not bound on the host), map in /run/nfx-ports"; fi
 if [ -n "$REDO" ]; then
-  # the PF resets took the uplinks down. The SDK scans only their link (sdk-detach.sh), so on that change it writes
-  # EPC_LINK_BMAP without the front ports, which then forward nothing: put it back once the uplinks are up again,
-  # with the CMIC link scanner words, as xe-speed.sh does.
+  # the PF resets took the uplinks down. The SDK scans only their link (sdk-detach.sh); on that change it writes
+  # EPC_LINK_BMAP with only the front ports that have link then (seen: 0x30002c05), so a cable plugged in later would
+  # get nothing: put it back once the uplinks are up again, with the CMIC link scanner words, as xe-speed.sh does.
   t=0; while [ "$(cat /sys/class/net/$UA/carrier /sys/class/net/$UB/carrier 2>/dev/null | tr -d '\n')" != 11 ]; do
     t=$((t+1)); [ $t -gt 30 ] && { log "uplinks did not come back"; /opt/bcm/fled.sh alm major ports; exit 1; }; sleep 1; done
   sleep 2   # the SDK sees the link within its 250 ms scan
@@ -109,7 +109,7 @@ if [ -n "$REDO" ]; then
     sdk "setreg EPC_LINK_BMAP 0x3c003ffd" || { /opt/bcm/fled.sh alm major ports; exit 1; }
     mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL
   fi
-  rm -f /run/vf.redo; log "ports set up again, uplinks back after ${t}s"; exit 0
+  rm -f /run/vf.redo; log "ports set up again, both uplinks up"; exit 0
 fi
 # last switch command done: the SDK hands the chip to the hardware and exits (T54)
 if /opt/bcm/sdk-detach.sh; then /opt/bcm/fled.sh sys ok; else /opt/bcm/fled.sh alm major; fi
