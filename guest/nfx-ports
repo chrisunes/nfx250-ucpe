@@ -101,11 +101,11 @@ case ${1:-} in
      [ -n "$a0" ] || { echo "nfx-ports: no module in $p"; exit 1; }
      if [ "$1" = -x ]; then echo "A0h:"; fold -w 32 <<< "$a0" | sed 's/../& /g'; [ -n "$a2" ] && { echo "A2h:"; fold -w 32 <<< "$a2" | sed 's/../& /g'; }
      else decode "$a0" "$a2" "$p"; fi;;
-  "") printf '%-10s %-10s %-5s %-6s %s\n' Interface Port Link Speed Module
+  "") printf '%-10s %-10s %-5s %-9s %s\n' Interface Port Link Speed Module
      grep '^port ' <<< "$F" | while read -r _ i lab l sp; do
        a0=$(page a0 "$lab"); m=-
        [ -n "$a0" ] && m=$(awk -v h="$a0" 'function b(n) { return index("0123456789abcdef", substr(h, 2*n+1, 1)) * 16 + index("0123456789abcdef", substr(h, 2*n+2, 1)) - 17 }
          BEGIN { r = ""; for (i = 40; i < 56; i++) { c = b(i); r = r sprintf("%c", (c < 32 || c > 126) ? 32 : c) } sub(/ +$/, "", r); print r }')
-       printf '%-10s %-10s %-5s %-6s %s\n' "$(ifname $i)" "$lab" "$l" "$sp" "$m"; done;;
+       printf '%-10s %-10s %-5s %-9s %s\n' "$(ifname $i)" "$lab" "$l" "$sp" "$m"; done;;
   *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1;;
 esac

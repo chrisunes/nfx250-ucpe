@@ -34,6 +34,7 @@ build/
     board/nfx250/linux.config       kernel configuration
     board/nfx250/busybox.config     BusyBox configuration
     board/nfx250/patches/           kernel patches (ixgbe S-tag uplinks, ixgbevf link-local option, …)
+    board/nfx250/patches/qemu/      QEMU patch: virtio-net speed/duplex can change while the guest runs (T136)
     package/openbcm/                OpenBCM at a pinned commit, Greyhound only, with its patches and LED program
     package/seabios/                SeaBIOS for BIOS-booting guests
   image/                            assemble the root, the initramfs and BOOTX64.EFI

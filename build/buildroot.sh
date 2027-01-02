@@ -40,10 +40,12 @@ printf '%s\n' "DROPBEAR_OVERRIDE_SRCDIR = $NFX_BUILD/$D" 'DROPBEAR_POST_RSYNC_HO
 B=$X     # the copy: no spaces in its path
 K="$B/board/nfx250/linux.config $B/board/nfx250/patches/linux"
 for p in "linux:$K" "openbcm:$B/package/openbcm $K" \
-         "busybox:$B/board/nfx250/busybox.config" "seabios:$B/package/seabios" "dropbear:$O/local.mk"; do
+         "busybox:$B/board/nfx250/busybox.config" "seabios:$B/package/seabios" "dropbear:$O/local.mk" \
+         "qemu:$B/board/nfx250/patches/qemu"; do
   n=${p%%:*}; s=$( (echo "$OPENBCM_COMMIT"; find ${p#*:} -type f | sort | xargs cat) | sha256sum | cut -c1-16)
   [ "$(cat $O/.nfx-$n 2>/dev/null)" = "$s" ] && continue
-  [ -e $O/.nfx-$n ] && { echo "buildroot: $n inputs changed, rebuilding it"; $M $n-dirclean > /dev/null; }
+  # no stamp but a build directory: built before this package had inputs of ours
+  { [ -e $O/.nfx-$n ] || ls -d $O/build/$n-[0-9]* > /dev/null 2>&1; } && { echo "buildroot: $n inputs changed, rebuilding it"; $M $n-dirclean > /dev/null; }
   echo $s > $O/.nfx-$n
 done
 if [ $# -gt 0 ]; then $M "$@"; exit; fi

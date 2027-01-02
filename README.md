@@ -223,6 +223,11 @@ board and chassis vendor and model from the host's DMI, the host CPU model, and 
 the underlay version and slot, the host firmware, threads and RAM (`dmidecode -t 11` in the guest). Serial
 numbers, UUID and asset tag are not passed on. The guest's BIOS entry (type 0) is SeaBIOS, which is what it runs.
 
+**Port speed in the guest.** A transparent port shows the front port's real speed and duplex in the guest, and
+follows it while the guest runs: plug in a 100 Mb/s device and the guest's link comes up at 100 Mb/s. No change
+to the guest is needed. A VF port follows only the link, not the speed. Main menu → `2` shows the real speed of
+every port with link, whichever kind it is.
+
 **Transparent ports: turn on offloads in the guest.** A transparent port is a virtio NIC whose frames the host
 moves. Router OSes often ship with segmentation and receive offloads off; then every 1500-byte packet crosses
 the host on its own. With them on, the guest hands the host up to 64 kB at a time. Measured at 1 Gbit/s on the

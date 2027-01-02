@@ -45,12 +45,13 @@ if [ -s /run/nfx-ports ]; then
 # same guest PCI slot as the virtio NIC of the bridge path, so VyOS numbers them the same (eth0 = ge-0/0/0).
 # The guest sees an Intel X550 VF (ixgbevf); the host keeps no netdev for it.
 # A transparent port (R40, T108) gets a virtio NIC at that slot instead, on the tap vpN that vf-up.sh wired
-# to the port with tc (T38). Its nominal speed/duplex is the port's (ethtool in the guest shows it); its link
-# follows the port (linkwatch.sh, set_link).
+# to the port with tc (T38). Its speed, duplex and link follow the port, also while the guest runs
+# (linkwatch.sh, T136; a copper port without link starts as 1000 full). The speed given is kept in spd-<index>.
+. /opt/vf/portspeed.sh; mkdir -p /run/linkwatch
 while read i name stag dev vf pci mac mode; do
   if [ "$mode" = transparent ]; then
-    sp=1000; case $name in xe-*) [ "$(awk -v l=$name '$1 == l {print $2}' /run/xe-speed 2>/dev/null)" = 1G ] || sp=10000;; esac
-    NET="$NET -netdev tap,id=p$i,ifname=vp$i,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=p$i,mac=$mac,speed=$sp,duplex=full,addr=$(printf 0x%x $((3+i)))"
+    sp=$(port_speed $name); sp=${sp:-1000 full}; echo $sp > /run/linkwatch/spd-$i
+    NET="$NET -netdev tap,id=p$i,ifname=vp$i,script=no,downscript=no,vhost=on -device virtio-net-pci,id=n$i,romfile=,netdev=p$i,mac=$mac,speed=${sp% *},duplex=${sp#* },addr=$(printf 0x%x $((3+i)))"
     continue
   fi
   [ "$(basename "$(readlink /sys/bus/pci/devices/$pci/driver 2>/dev/null)")" = vfio-pci ] || {

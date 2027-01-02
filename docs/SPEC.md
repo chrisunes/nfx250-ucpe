@@ -101,10 +101,10 @@ straight to the guest. The underlay is isolated from the (internet-facing) guest
   - What the guest's `ethtool` shows on a transparent port, with no change to the guest:
     - **Link state.** The port agent (R10) sets the virtio link down and up (QEMU: QMP `set_link`).
       The guest sees carrier loss, and `ethtool` shows `Link detected`.
-    - **Nominal speed and duplex.** These come from virtio-net's speed/duplex feature (QEMU
-      `speed=`/`duplex=`, read by Linux since 4.15). They are set from the port's current speed when
-      the guest starts. A change while it runs (an SFP+ port moved to 1G) shows only after a guest
-      restart.
+    - **Speed and duplex.** These come from virtio-net's speed/duplex feature (QEMU `speed=`/`duplex=`,
+      read by Linux since 4.15) and follow the port while the guest runs (10/100/1000 on copper, 1G/10G on
+      SFP+; T136). The guest driver reads them when its link comes up, so the port agent sets them while the
+      link is down. Stock QEMU takes them only at start: a small patch lets them change later.
     - **No optics (`ethtool -m`) and no switch-port counters (`ethtool -S`).** virtio has no
       module-EEPROM operation. A VF has none either (`ixgbevf`). On both kinds of port, optics and
       port counters come from `nfx-ports` in the guest (R11c).

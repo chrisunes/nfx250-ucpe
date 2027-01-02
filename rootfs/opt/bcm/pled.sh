@@ -24,8 +24,10 @@ V=/run/pled.view; SP=/run/pled.spd
 . /opt/bcm/sdk.sh
 # MDIO address of ge-0/0/N: BCM54282 0x00-0x07, BCM54296 lanes 0x29-0x2c
 addr() { if [ $1 -lt 8 ]; then printf 0x%02x $1; else printf 0x%02x $((0x29 + $1 - 8)); fi; }
-# spd: one left-LED code per copper port 0..9 into $SP (kept as it was if the SDK gives no full answer)
+# spd: one left-LED code per copper port 0..9 into $SP (kept as it was if the SDK gives no full answer), and the
+# speed and duplex of those with link into /run/port-speed for the guest and the menu (T136, portspeed.sh)
 spd() {
+  rm -f /run/port-speed
   c=""; for N in 0 1 2 3 4 5 6 7 8 9; do c="$c
 phy raw $(addr $N) 0x1e 0x009
 phy raw $(addr $N) 0x1f"; done
@@ -33,6 +35,10 @@ phy raw $(addr $N) 0x1f"; done
   r=$(tail -n +$((s + 1)) $W/live.log | grep -a -o '0x1f: 0x[0-9a-f]*' | cut -d' ' -f2)
   [ $(echo "$r" | wc -w) = 10 ] || return 0
   for v in $r; do if [ $(( (v >> 2) & 1 )) = 0 ]; then echo E; else case $(( (v >> 8) & 7 )) in 6|7) echo F;; 3|4|5) echo A;; *) echo E;; esac; fi; done > $SP
+  N=0; for v in $r; do [ $(( (v >> 2) & 1 )) = 1 ] && case $(( (v >> 8) & 7 )) in
+      7) echo "ge-0/0/$N 1000 full";; 6) echo "ge-0/0/$N 1000 half";; 5) echo "ge-0/0/$N 100 full";;
+      3|4) echo "ge-0/0/$N 100 half";; 2) echo "ge-0/0/$N 10 full";; 1) echo "ge-0/0/$N 10 half";; esac
+    N=$((N + 1)); done > /run/port-speed.new; mv /run/port-speed.new /run/port-speed
 }
 A=$1; cur=$(cat $V 2>/dev/null); cur=${cur:-0}
 case $A in

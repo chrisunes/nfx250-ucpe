@@ -10,6 +10,7 @@
 # A frame is built in RAM first and handed over with a timeout, so a guest that does not read never blocks
 # the optics lock; a guest that starts reading late gets the frames queued in the FIFO and keeps the last.
 F=/run/vyos-feed; Q=$1
+. /opt/vf/portspeed.sh
 log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; }
 B=$(sed -n 3p /sys/bus/pci/devices/0000:01:00.0/resource | cut -d' ' -f1); REG=$(printf 0x%x $((B + 0x11018)))
 ( exec cat $F.out > /dev/null ) & D=$!
@@ -19,7 +20,7 @@ while kill -0 $Q 2>/dev/null; do
   V=$(printf %d $(devmem $REG 32))
   { echo "NFX-PORTS 1 $(date +%s)"
     i=0; while read p sdk bcm bit stag up vf; do
-      l=down; sp=-; [ $(( (V >> bit) & 1 )) = 1 ] && { l=up; case $p in xe-*) sp=$(awk -v p=$p '$1 == p {sub(/T$/, "", $2); print $2}' /run/xe-speed 2>/dev/null); sp=${sp:-10G};; ge-0/0/1[01]) sp=1G;; *) sp=auto;; esac; }
+      l=down; sp=-; [ $(( (V >> bit) & 1 )) = 1 ] && { l=up; sp=$(port_rate $p); }
       echo "port $i $p $l $sp"; i=$((i + 1)); done < /run/ports.map
     /opt/menu/optics.sh feed
     echo END; } > /run/feed.frame

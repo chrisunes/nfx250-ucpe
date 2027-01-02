@@ -15,7 +15,7 @@ from their upstream sites at build time; a built image contains them, each under
 | musl libc | from the Buildroot release | musl.libc.org | MIT | `/lib/libc.so` |
 | BusyBox | from the Buildroot release | busybox.net | GPL-2.0 | `/bin/busybox` |
 | iproute2 (`ip`, `tc`) | from the Buildroot release | kernel.org | GPL-2.0 | `/opt/vf/ip`, `/opt/vf/tc` |
-| QEMU and its libraries (glib, pixman, libffi, pcre2, zlib, libfdt, libseccomp) | from the Buildroot release | qemu.org and others | GPL-2.0 (some parts LGPL/BSD/MIT); libraries LGPL-2.1, MIT, BSD, zlib | `/opt/qemu` |
+| QEMU and its libraries (glib, pixman, libffi, pcre2, zlib, libfdt, libseccomp) | from the Buildroot release, QEMU with our patch (`build/buildroot-ext/board/nfx250/patches/qemu`) | qemu.org and others | GPL-2.0 (some parts LGPL/BSD/MIT); libraries LGPL-2.1, MIT, BSD, zlib | `/opt/qemu` |
 | SeaBIOS | see `build/buildroot-ext/package/seabios/seabios.mk` | seabios.org | LGPL-3.0 | `/opt/qemu/share` |
 | flashrom | from the Buildroot release | flashrom.org | GPL-2.0 | `/sbin/flashrom` |
 | pciutils (libpci, used by flashrom) | from the Buildroot release | kernel.org | GPL-2.0 | `/lib/libpci.so.3` |

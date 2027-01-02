@@ -1,0 +1,72 @@
+virtio-net: let speed and duplex change while the guest runs
+
+On the underlay a front port's speed follows what is plugged into it. The
+virtio-net device reports speed and duplex in its config space, and the guest
+driver reads them again each time the link comes up, but QEMU takes the two
+properties only at start. Allow qom-set on them after realize; the underlay
+(rootfs/opt/vf/linkwatch.sh, T136) sets them while the link is down.
+
+Upstream: not submitted
+
+diff --git a/hw/net/virtio-net.c b/hw/net/virtio-net.c
+--- a/hw/net/virtio-net.c
++++ b/hw/net/virtio-net.c
+@@ -157,6 +157,24 @@ static void flush_or_purge_queued_packets(NetClientState *nc)
+  * - we could suppress RX interrupt if we were so inclined.
+  */
+ 
++/*
++ * speed and duplex may be set while the guest runs (qom-set): the guest reads
++ * them from the config space each time its link comes up.
++ */
++static PropertyInfo virtio_net_prop_speed;
++static PropertyInfo virtio_net_prop_duplex;
++
++static uint8_t virtio_net_duplex(const VirtIONet *n)
++{
++    if (!g_strcmp0(n->net_conf.duplex_str, "half")) {
++        return DUPLEX_HALF;
++    }
++    if (!g_strcmp0(n->net_conf.duplex_str, "full")) {
++        return DUPLEX_FULL;
++    }
++    return DUPLEX_UNKNOWN;
++}
++
+ static void virtio_net_get_config(VirtIODevice *vdev, uint8_t *config)
+ {
+     VirtIONet *n = VIRTIO_NET(vdev);
+@@ -171,7 +189,7 @@ static void virtio_net_get_config(VirtIODevice *vdev, uint8_t *config)
+     virtio_stw_p(vdev, &netcfg.mtu, n->net_conf.mtu);
+     memcpy(netcfg.mac, n->mac, ETH_ALEN);
+     virtio_stl_p(vdev, &netcfg.speed, n->net_conf.speed);
+-    netcfg.duplex = n->net_conf.duplex;
++    netcfg.duplex = virtio_net_duplex(n);
+     netcfg.rss_max_key_size = VIRTIO_NET_RSS_MAX_KEY_SIZE;
+     virtio_stw_p(vdev, &netcfg.rss_max_indirection_table_length,
+                  virtio_host_has_feature(vdev, VIRTIO_NET_F_RSS) ?
+@@ -4250,8 +4268,10 @@ static const Property virtio_net_properties[] = {
+     DEFINE_PROP_UINT16("host_mtu", VirtIONet, net_conf.mtu, 0),
+     DEFINE_PROP_BOOL("x-mtu-bypass-backend", VirtIONet, mtu_bypass_backend,
+                      true),
+-    DEFINE_PROP_INT32("speed", VirtIONet, net_conf.speed, SPEED_UNKNOWN),
+-    DEFINE_PROP_STRING("duplex", VirtIONet, net_conf.duplex_str),
++    DEFINE_PROP_SIGNED("speed", VirtIONet, net_conf.speed, SPEED_UNKNOWN,
++                       virtio_net_prop_speed, int32_t),
++    DEFINE_PROP("duplex", VirtIONet, net_conf.duplex_str,
++                virtio_net_prop_duplex, char *),
+     DEFINE_PROP_BOOL("failover", VirtIONet, failover, false),
+     DEFINE_PROP_BIT64("guest_uso4", VirtIONet, host_features,
+                       VIRTIO_NET_F_GUEST_USO4, true),
+@@ -4353,6 +4373,11 @@ static const TypeInfo virtio_net_info = {
+ 
+ static void virtio_register_types(void)
+ {
++    virtio_net_prop_speed = qdev_prop_int32;
++    virtio_net_prop_speed.realized_set_allowed = true;
++    virtio_net_prop_duplex = qdev_prop_string;
++    virtio_net_prop_duplex.realized_set_allowed = true;
++
+     type_register_static(&virtio_net_info);
+ }
+ 
