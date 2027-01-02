@@ -23,7 +23,7 @@ old=$(awk -v l=$1 '$1 == l {print $2}' /run/xe-speed 2>/dev/null)
 pidof bcm.user > /dev/null || { log "$1: $s module, SDK not running (nfx.sdk=exit): reboot to change the speed"; exit 1; }
 [ -f $W/scan.regs ] && . $W/scan.regs
 sdk "$c
-setreg EPC_LINK_BMAP 0x3c003ffd
+setreg EPC_LINK_BMAP $EPC
 setreg XLMAC_CTRL.$p 0x5003" || exit 1
 [ -n "$SCAN" ] && { mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL; }
 if grep -q "^$1 " /run/xe-speed 2>/dev/null; then sed -i "s|^$1 .*|$1 $s|" /run/xe-speed; else echo "$1 $s" >> /run/xe-speed; fi

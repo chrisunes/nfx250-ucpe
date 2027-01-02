@@ -16,7 +16,8 @@ pm_vlans_soc() {
       body = body sprintf("vlan create %s PortBitMap=%s,%s UntagBitMap=%s\npvlan set %s %s\n", $5, $2, up, $2, $2, $5) }
     END {
       print "# Generated from ports.map by portmap.sh (T21): one VLAN per front port, untagged on the port, tagged on its uplink"
-      print "vlan remove 1 PortBitMap=" all ",xe2,xe3"
+      print "# VLAN 1 keeps no port, nor the CPU: frames without an S-VLAN end there and would wait for the CPU for ever (T142)"
+      print "vlan remove 1 PortBitMap=cpu0," all ",xe2,xe3"
       printf "%s", body
       print "stg stp 1 " all ",xe2,xe3 forward"
       print "# QinQ: front ports are customer ports (every frame gets the port VLAN as outer tag), uplinks are provider ports"

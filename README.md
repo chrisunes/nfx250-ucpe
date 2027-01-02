@@ -264,7 +264,7 @@ another 10 % (110 % against 123 %). With a mix of VF and transparent ports it ca
   The host then tags transparent ports' frames as 0x88a8 in software, so the uplinks also parse 0x88a8 and
   switch such a frame by that tag. QinQ works on transparent ports, and on VF ports while no port is
   transparent. When every port is transparent the NIC writes the tag itself and the uplinks stay as they are.
-- **Keep the MAC address the underlay gives each VF.** The switch maps a VF's frames to its port by source MAC.
+- **Keep the MAC address the underlay gives each VF.** The switch maps a VF's frames to its port by source MAC. So frames that the guest bridges out of a VF port for other devices are lost: set the ports of a guest bridge to transparent.
   A guest that changes the MAC loses that port.
 - **Ethernet pause frames are never forwarded.** They end at the first MAC that sees them.
 - **UEFI boot order on this firmware.** The firmware rebuilds its boot order and leaves out the "NFX A/B"

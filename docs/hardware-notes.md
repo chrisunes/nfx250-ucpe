@@ -218,7 +218,19 @@ Nothing here is copied from vendor firmware or software.
   The BCM5428x/5429x drivers need `phy_port_primary_and_offset_<port>` (primary port in bits 15:8, lane offset in 7:0).
 - **Uplinks**: xe2/xe3 must be `if=KR an=on` (CL73 autoneg) to link with the X552. With autoneg off the link stays down.
   Flow control is on in both directions on both (`XLMAC_PAUSE_CTRL` TX/RX enable, X552 `MFLCN` `0xA`): while the
-  switch sends pause, nothing leaves the NIC on that uplink, for any of its front ports (seen on xe3, T142).
+  switch sends pause, nothing leaves the NIC on that uplink, for any of its front ports.
+- **Frames sent to the switch's CPU port stop a whole uplink (T142).** The SDK allows 12 frames held per input port
+  (`IBPPKTSETLIMIT`, set for the BCM56063 in `_soc_greyhound_mmu_init`) and packet aging is off. Nothing collects frames
+  on the CPU port, so 12 frames for it put their input port into pause until the next boot. Seen 2027-01-02 on xe3, from
+  about 87 s after boot: `IBPPKTCOUNT.xe3` 12, `COSPKTCOUNT(0).cpu0` 11, no other queue in use; every odd front port
+  received but sent nothing. xe2: 0 held, 695 frames in, 350 + 345 out.
+  Which frames: VLAN 1 is the default VLAN of the uplinks and still had the CPU port. A VF frame gets its S-VLAN from its
+  source MAC; one with another source MAC (a guest that bridges) has none and goes to VLAN 1. `l2 show` listed four such
+  addresses learned on xe3 in VLAN 1, none of them a guest NIC's.
+  Test, with TX pause off on xe3: CPU out of `EPC_LINK_BMAP` (`0x3c003ffc`), 593 frames in about 40 s, none held; CPU in
+  again, 6 of 14 frames held; CPU out of VLAN 1 instead, 40 frames in about 30 s, none held. Both are in the image.
+  Raising `IBPPKTSETLIMIT` while in pause and flushing port 0 (`MMUFLUSHCONTROL`) did not release anything: a reboot does.
+  So frames that a guest **bridges out of a VF port** are lost (259 of those 593); a transparent port carries them.
 - **Ingress TDM (solved, T24)**: the SDK programs the ingress (`IARB_TDM_TABLE`) and MMU TDM calendars in
   `_soc_greyhound_tdm_init`, which runs from `soc_mmu_init`, i.e. the diag shell's `init mmu`. Our first `rc.soc`
   had `init soc`, `init misc`, `init bcm` without `init mmu`: `init soc` resets the chip, and
@@ -317,7 +329,8 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
 - `sriov_numvfs` changes reset the PF: the KR uplink drops and is back at 10G within ~5 s.
   The SDK's link scan (uplinks only after the hand-over) sees that and writes `EPC_LINK_BMAP` with the CPU, the uplinks
   and only the front ports that have link then (T139, seen four times: `0x30002c05` with link on ge-0/0/0, 8, 9, 11;
-  `0x3c003ffd` before). A port that gets a cable later would stay out, so `vf-up.sh redo` writes it back.
+  `0x3c003ffd` before). A port that gets a cable later would stay out, so `vf-up.sh redo` writes it back (since T142
+  without the CPU, `0x3c003ffc`).
 - CHR 7.25.3 resets every VF whose link is `disable` about every 4 s (`VF Reset msg received from vf N` in the host's
   `dmesg`); VFs with link are left alone.
 

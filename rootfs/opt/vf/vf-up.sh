@@ -106,7 +106,7 @@ if [ -n "$REDO" ]; then
     t=$((t+1)); [ $t -gt 30 ] && { log "uplinks did not come back"; /opt/bcm/fled.sh alm major ports; exit 1; }; sleep 1; done
   sleep 2   # the SDK sees the link within its 250 ms scan
   if [ -f $W/scan.regs ]; then . $W/scan.regs
-    sdk "setreg EPC_LINK_BMAP 0x3c003ffd" || { /opt/bcm/fled.sh alm major ports; exit 1; }
+    sdk "setreg EPC_LINK_BMAP $EPC" || { /opt/bcm/fled.sh alm major ports; exit 1; }
     mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL
   fi
   rm -f /run/vf.redo; log "ports set up again, both uplinks up"; exit 0

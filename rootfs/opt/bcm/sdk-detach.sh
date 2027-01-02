@@ -10,7 +10,7 @@
 #     port and FIFOs. (Its link-down handling disables all of those, so a port that is down when the SDK
 #     exits would otherwise stay disabled.)
 #  2b. the copper MACs follow the SerDes speed (10/100/1000) in hardware.
-#  3. the three scanner words that step 2 cleared are written back, every port goes into EPC_LINK_BMAP.
+#  3. the three scanner words that step 2 cleared are written back, every port but the CPU goes into EPC_LINK_BMAP.
 #  4. the scanner words are kept in /run/bcm/scan.regs (xe-speed.sh puts them back after a port change).
 #     bcm.user stays; with nfx.sdk=exit it exits as before T106 (no hot-swap speed change then).
 # Boot with nfx.sdk=keep to stop after step 1 (SDK link scan stays in charge, for debugging).
@@ -63,8 +63,8 @@ for p in 0 1 2 3 4 5 6 7 8 9 10 11; do
 modreg COMMAND_CONFIG.ge$p ENA_EXT_CONFIG=1
 modreg COMMAND_CONFIG.ge$p SW_RESET=0" || exit 1
 done
-# CPU, ge0-ge11 (2-13), xe0/xe1 (26/27), uplinks xe2/xe3 (28/29); a down port just drops what it is sent
-sdk "setreg EPC_LINK_BMAP 0x3c003ffd" || exit 1
+# every port but the CPU ($EPC in sdk.sh); a down port just drops what it is sent
+sdk "setreg EPC_LINK_BMAP $EPC" || exit 1
 mm 0x03c $SCAN; mm 0x00c $EN; mm 0x008 $CTRL
 echo "CTRL=$CTRL EN=$EN SCAN=$SCAN" > $W/scan.regs
 RSS=$(awk '/VmRSS/ {print $2}' /proc/$(pidof bcm.user)/status 2>/dev/null)
