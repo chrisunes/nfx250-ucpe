@@ -46,7 +46,20 @@ C=$(cage); CN=$C; CT=0
 brd() { echo "$v $(printf 0x%08X $(( $(devmem 0xfc800084 32 2>/dev/null) & ~0x20000000 ))) $(printf 0x%08X $(( $(devmem 0xfc800088 32 2>/dev/null) & ~0x3f0700 )))"; }
 # T66: MST / ALM amber follow the guest; fled.sh runs only when the QEMU process appears, changes or goes away
 gup() { [ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && cat /run/vyos.pid || echo 0; }
-G=""; X=""; SC=""   # SC: compare the speeds of the transparent ports that are up
+# T145: is the guest up? Its mgmt NIC (always virtio) has DRIVER_OK from when the guest's driver has loaded until the guest
+# resets, so a reboot from inside shows too. Nothing in the guest is needed and its console is left alone. Asked every
+# 3rd round while it boots, else every 10th; in the background, because the monitor takes 2 s, one question at a time.
+gpoll() {
+  ( flock -n 6 || exit 0; b=$(cat /run/fled.boot 2>/dev/null)
+    if [ "$G" = 0 ]; then [ -n "$b" ] && /opt/bcm/fled.sh guest; exit 0; fi   # left over from a start that was killed
+    o=$(/opt/vm/mon.sh "info virtio-status /machine/peripheral/nm/virtio-backend"); [ "$(gup)" = $G ] || exit 0
+    u=$(cut -d. -f1 /proc/uptime)
+    case $o in
+      *_S_DRIVER_OK*) [ -z "$b" ] || { /opt/bcm/fled.sh guest up; log "guest is up"; };;
+      *status:*) if [ -z "$b" ]; then /opt/bcm/fled.sh guest boot; log "guest restarts"
+        elif [ $((u - b)) -ge 600 ]; then echo 99999999 > /run/fled.boot; log "guest is not up after 10 minutes (no driver on its mgmt NIC): ALM stays amber"; fi;;
+    esac ) 6> /run/gpoll.lock & }
+Q=0; G=""; X=""; SC=""   # SC: compare the speeds of the transparent ports that are up
 # T120: the front mode button is a latch, FPGA byte 0x93 bit 0: a press sets it and it stays set until
 # software writes the bit to 0. btn clears it and succeeds if it was set; 0xFF = no FPGA there (QEMU).
 btn() { b=$(devmem 0xfc800093 8 2>/dev/null) || return 1; [ "$b" = 0xFF ] && return 1
@@ -64,6 +77,7 @@ while :; do
   fi
   v=$(devmem $R 32)
   g=$(gup); [ "$g" != "$G" ] && { G=$g; SC=1; /opt/bcm/fled.sh guest; }
+  Q=$((Q+1)); { [ $Q -ge 10 ] || { [ $Q -ge 3 ] && [ -e /run/fled.boot ]; }; } && { Q=0; gpoll; }
   BN=$(brd); [ "$BN" != "$BL" ] && [ "$BN" = "$BP" ] && { log "board: $BL -> $BN (up $(cut -d' ' -f1 /proc/uptime) s)"; BL=$BN; }; BP=$BN
   # a copper link changed: read the speeds (and set the left LEDs, T111) before the guest hears of it. A PHY that
   # has not settled yet is read again, twice at most.

@@ -15,7 +15,9 @@ LD="$Q/lib/ld-musl-x86_64.so.1 --library-path $Q/lib"
 exec 8> /run/vm-up.lock; flock -n 8 || { log "a guest start is already under way"; exit 0; }
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VM already running"; exit 0; }
 # ALM red when the start fails, wherever that is below; it goes off when a guest runs (fled.sh, T140)
-trap '[ $? = 0 ] || /opt/bcm/fled.sh alm major guest' EXIT
+# The lamps show a booting guest from here on, until its driver is up (linkwatch.sh) or no QEMU came of it (T145)
+RUN=""; trap 'r=$?; [ -n "$RUN" ] || /opt/bcm/fled.sh guest none; [ $r = 0 ] || /opt/bcm/fled.sh alm major guest' EXIT
+/opt/bcm/fled.sh guest boot
 
 . /opt/vm/guest.sh
 if grep -q ' /vm ' /proc/mounts; then
@@ -107,7 +109,7 @@ if [ "${NFX_VM_MGMT:-}" = off ]; then [ -e /sys/class/net/vmgmt/master ] && brct
 elif [ -e /sys/class/net/mgmt ]; then [ -e /sys/class/net/vmgmt/master ] || brctl addif mgmt vmgmt
 else log "no mgmt bridge: guest eth0 has no link out"; fi
 ip link set vmgmt up
-NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,romfile=,netdev=m,mac=$(/opt/vf/unitmac.sh 0x20),addr=0x11"   # unique per unit (T130)
+NET="$NET -netdev tap,id=m,ifname=vmgmt,script=no,downscript=no,vhost=on -device virtio-net-pci,id=nm,romfile=,netdev=m,mac=$(/opt/vf/unitmac.sh 0x20),addr=0x11"   # unique per unit (T130)
 
 # the installer ISO is attached only while the guest is not installed on its disk (same rule as auto);
 # NFX_VM_CD=1 vm-up.sh attaches it anyway, e.g. to reinstall or upgrade from the ISO
@@ -168,7 +170,7 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
   $NET $FEED "$@" -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 8>&- \
   || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
-echo $$ > $CG/cgroup.procs
+echo $$ > $CG/cgroup.procs; RUN=1; /opt/bcm/fled.sh guest boot
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
 # echoing pty would feed the guest's own output back to it as input. First of all: QEMU drops what the guest writes while
 # nobody reads, and the health check (slot.sh) must see a login prompt that RouterOS prints only once (T138).

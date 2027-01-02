@@ -39,6 +39,8 @@ Not affiliated with Juniper Networks or AT&T. No vendor firmware, code, keys or 
   - On copper ports the left LED shows speed: steady = 1000 Mb/s, blinking = 100 Mb/s, off = 10 Mb/s or no
     link. The right LED shows activity. On SFP and SFP+ ports, left = link and right = activity.
   - The SYS, ALM and MST lamps show the state of the underlay and of the guest.
+    Guest stopped: ALM amber, MST off. Guest booting or rebooting: ALM amber, MST blinking. Guest up: MST green, ALM off.
+    ALM red is a fault: switch, ports, or a guest that could not be started.
 - **Optics data for the guest.** The menu shows SFP identity and live DOM (temperature, bias, Tx/Rx power). An
   optional read-only feed gives the same data to the guest (`guest/nfx-ports`).
 

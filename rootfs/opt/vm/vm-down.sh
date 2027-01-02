@@ -4,9 +4,7 @@
 log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; echo "nfx-vm: $*"; }
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null || { log "VM not running"; exit 0; }
 P=$(cat /run/vyos.pid); T=${1:-120}
-# monitor FIFOs made by vm-up.sh; drain the output side so QEMU never blocks on it
-pb() { timeout 1 cat /run/vyos-mon.out >/dev/null 2>&1
-       timeout 2 sh -c "printf 'system_powerdown\n' > /run/vyos-mon.in"; timeout 1 cat /run/vyos-mon.out >/dev/null 2>&1; }
+pb() { /opt/vm/mon.sh system_powerdown > /dev/null; }
 # a guest that is still booting misses the button: press it again every 15 s
 pb; i=0; while kill -0 $P 2>/dev/null; do
   i=$((i+1)); [ $i -ge $T ] && { kill $P; sleep 2; log "guest did not power off in ${T}s, QEMU killed"; /opt/bcm/fled.sh guest; exit 1; }
