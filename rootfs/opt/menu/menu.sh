@@ -178,31 +178,40 @@ upgrade_ui() {
 # A firmware-setup style screen (T122): arrow keys (or j/k) move, Space switches the port under the cursor (not
 # Enter: a serial terminal may send CR LF, which would switch twice),
 # t / v set every port to transparent / vf, s saves, q or Esc leaves (asks if there are unsaved changes).
+# At 9600 baud a full screen takes a second, so a key rewrites only the rows it changes (T144); Ctrl-L draws it all.
+# The rows are addressed by number: everything must fit in 24 x 80 (build/test/ports-ui-test.py checks it).
 ports_ui() {
   grep -q ' /cfg ' /proc/mounts || { echo "  No config area (/cfg): the setting could not be kept."; return; }
   . /opt/vf/portmode.sh; M=/run/ports.map; [ -s $M ] || M=/opt/bcm/ports.map
-  P=$(grep -v '^#' $M | awk 'NF {print $1}'); N=$(echo "$P" | wc -l); E=$(printf '\033')
-  # working copy: one word per port, in port order; S = what is saved now
-  S=""; for l in $P; do S="$S $(port_mode $l)"; done; W=$S; c=1; msg=""
+  P=$(grep -v '^#' $M | awk 'NF {printf "%s ", $1}'); N=$(echo $P | wc -w); E=$(printf '\033'); FF=$(printf '\014')
+  OK="  Saved. Restart the VM to use it (Admin -> 1); a guest reboot is not enough."
+  # working copy: one word per port, in port order; S = what is saved now; W0, S0, c0 = what the screen shows
+  S=""; for l in $P; do S="$S $(port_mode $l)"; done; W=$S; c=1; MS=""
   nth() { echo $2 | cut -d' ' -f$1; }
+  at() { printf '%s[%d;1H' "$E" $1; }   # cursor to the start of a row: 1-2 title, 3.. ports, then rule, 4 x help, message, prompt
+  rows() {   # the port rows that differ from what the screen shows (all when W0 is empty)
+    awk -v P="$P" -v W="$W" -v S="$S" -v c=$c -v W0="$W0" -v S0="$S0" -v c0=$c0 '
+      function row(i, m, o, cur) { return sprintf(i == cur ? "  \033[7m> %-10s %-12s\033[0m %s" : "    %-10s %-12s %s", p[i], m, m == o ? " " : "*") }
+      BEGIN { n = split(P, p, " "); split(W, w, " "); split(S, s, " "); all = !split(W0, w0, " "); split(S0, s0, " ")
+        for (i = 1; i <= n; i++) { r = row(i, w[i], s[i], c); if (all || r != row(i, w0[i], s0[i], c0)) printf "\033[%d;1H%s", i + 2, r } }'
+    W0=$W; S0=$S; c0=$c; }
+  msg() { [ "$1" = "$MS" ] || { at $((N+8)); printf '%s%s[K' "$1" "$E"; }; MS=$1; }
   draw() {
     printf '%s[H%s[2J' "$E" "$E"
-    echo "  Port datapath                                                   applies at the next VM start"
-    echo "  ----------------------------------------------------------------------------------------"
-    i=1; for l in $P; do
-      m=$(nth $i "$W"); o=$(nth $i "$S"); ch=" "; [ "$m" = "$o" ] || ch="*"
-      if [ $i = $c ]; then printf '  %s[7m> %-10s %-12s%s[0m %s\n' "$E" $l $m "$E" "$ch"; else printf '    %-10s %-12s %s\n' $l $m "$ch"; fi
-      i=$((i+1)); done
-    echo "  ----------------------------------------------------------------------------------------"
+    echo "  Port datapath                                     applies at the next VM start"
+    echo "  ----------------------------------------------------------------------------"
+    W0=""; rows; at $((N+3))
+    echo "  ----------------------------------------------------------------------------"
     echo "  Up/Down move   Space switch this port   t all transparent   v all vf"
-    echo "  s save   q back                                * = changed, not saved yet"
-    echo "  vf: the port's own NIC (SR-IOV VF), no host CPU per frame. transparent: a virtio NIC fed by the"
-    echo "  host, passes LACP/LLDP/STP from any guest, costs host CPU. Guest NIC numbers stay the same."
-    [ -n "$msg" ] && printf '\n  %s\n' "$msg"; msg=""
-  }
+    echo "  s save   q back   Ctrl-L redraw              * = changed, not saved yet"
+    echo "  vf: a NIC of the port's own (SR-IOV VF), no host CPU per frame"
+    echo "  transparent: virtio NIC, passes LACP/LLDP/STP from any guest, costs host CPU"
+    m=$MS; MS=""; msg "$m"; }
   save() { i=1; for l in $P; do port_mode_set $l $(nth $i "$W") || return 1; i=$((i+1)); done; S=$W; }
+  leave() { at $((N+9)); printf '%s[K' "$E"; }   # below everything: the Admin menu goes on from there
+  draw
   while :; do
-    draw; IFS= read -rsn1 k || return
+    IFS= read -rsn1 k || { leave; return; }
     # Esc alone = q; Esc [ A / Esc O A = up, ...B = down. One byte per read: busybox "read -n2 -t 1" waits
     # for both bytes and never times out on a lone Esc.
     if [ "$k" = "$E" ]; then k2=""; k3=""; IFS= read -rsn1 -t 1 k2
@@ -215,11 +224,14 @@ ports_ui() {
          W=$(i=1; for w in $W; do [ $i = $c ] && printf ' %s' $m || printf ' %s' $w; i=$((i+1)); done);;
       t|T) W=$(for l in $P; do printf ' transparent'; done);;
       v|V) W=$(for l in $P; do printf ' vf'; done);;
-      s|S) if save; then msg="Saved. Restart the VM to use it (Admin -> 1); a reboot inside the guest is not enough."; else msg="Could not save to /cfg."; fi;;
-      q|Q) [ "$W" = "$S" ] && { echo; return; }
-         printf '\n  Unsaved changes: s) save and leave, d) discard and leave, other key stays: '; IFS= read -rsn1 a; echo
-         case $a in s|S) save && echo "  Saved. Restart the VM to use it (Admin -> 1); a reboot inside the guest is not enough."; return;; d|D) return;; esac;;
+      s|S) if save; then rows; msg "$OK"; else msg "  Could not save to /cfg."; fi;;
+      q|Q) [ "$W" = "$S" ] && { leave; return; }
+         at $((N+9)); printf '  Unsaved changes: s) save and leave, d) discard, other key stays: '; IFS= read -rsn1 a
+         case $a in s|S) save && { rows; msg "$OK"; }; leave; return;; d|D) leave; return;; esac; leave;;
+      "$FF") draw;;
     esac
+    [ "$W" = "$W0" ] || msg ""   # "Saved" holds until something is changed again
+    [ "$W$S$c" = "$W0$S0$c0" ] || rows
   done; }
 
 yes_no() { printf '%s [%s] ' "$1" "$2"; read -r a; a=${a:-$2}; case $a in y|Y|yes) return 0;; *) return 1;; esac; }
