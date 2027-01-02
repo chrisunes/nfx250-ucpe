@@ -53,4 +53,5 @@ log "uplinks $U1=$(cat /sys/class/net/$U1/carrier) $U2=$(cat /sys/class/net/$U2/
 # the SDK hands the chip to the hardware and exits (T54)
 if /opt/bcm/sdk-detach.sh; then /opt/bcm/fled.sh sys ok; else /opt/bcm/fled.sh alm major; fi
 # guest (R19): start it if one is installed
-/opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null; r=$?; /opt/bcm/fled.sh guest; exit $r
+/opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null; /opt/bcm/fled.sh guest
+exit 0   # a guest that did not start lights ALM itself: not a fault of the switch (T140)

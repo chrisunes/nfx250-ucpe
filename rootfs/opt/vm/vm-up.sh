@@ -11,6 +11,8 @@ log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; echo "nfx-vm
 Q=${Q:-/opt/qemu}
 LD="$Q/lib/ld-musl-x86_64.so.1 --library-path $Q/lib"
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VM already running"; exit 0; }
+# ALM red when the start fails, wherever that is below; it goes off when a guest runs (fled.sh, T140)
+trap '[ $? = 0 ] || /opt/bcm/fled.sh alm major guest' EXIT
 
 . /opt/vm/guest.sh
 if grep -q ' /vm ' /proc/mounts; then
@@ -153,7 +155,7 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   -serial pty \
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
   $NET $FEED "$@" -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
-  || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; /opt/bcm/fled.sh alm major; exit 1; }
+  || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
 echo $$ > $CG/cgroup.procs
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
 # echoing pty would feed the guest's own output back to it as input. First of all: QEMU drops what the guest writes while
@@ -174,3 +176,4 @@ log "guest $GUEST started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.s
 /opt/bcm/fled.sh guest   # MST on (T66)
 # the guest is up: a mgmt address the underlay held for a guest download (mgmt.sh, T40) is given back
 /opt/vm/mgmt.sh down download > /dev/null
+exit 0

@@ -69,7 +69,7 @@ fi
 [ -c /dev/watchdog ] && { watchdog -T 60 -t 10 /dev/watchdog && log "watchdog fed"; }
 
 # Switch chip + one VLAN interface per front port, in the background (skips itself if no BCM56063). It goes on
-# into the VF setup and the guest start: a failure anywhere on the way lights ALM red (T66).
+# into the VF setup and the guest start: a switch or port failure on the way lights ALM red, and so does vm-up.sh (T66, T140).
 /opt/bcm/fled.sh sys boot
 [ -x /opt/bcm/switch-up.sh ] && ! grep -q nfx.noswitch /proc/cmdline && { /opt/bcm/switch-up.sh || /opt/bcm/fled.sh alm major; } &
 

@@ -87,3 +87,4 @@ if /opt/bcm/sdk-detach.sh; then /opt/bcm/fled.sh sys ok; else /opt/bcm/fled.sh a
 setsid /opt/vf/linkwatch.sh > /dev/null 2>&1 < /dev/null &
 # guest (R19): start it if one is installed
 /opt/vm/vm-up.sh auto > /dev/null 2>&1 < /dev/null
+exit 0   # a guest that did not start lights ALM itself: not a fault of the switch (T140)
