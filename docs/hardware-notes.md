@@ -332,7 +332,7 @@ VLAN 612, `spoofchk off`, `trust on`, MTU 9600 (`build/test/vf/t30-vf-test.sh`).
   `0x3c003ffd` before). A port that gets a cable later would stay out, so `vf-up.sh redo` writes it back (since T142
   without the CPU, `0x3c003ffc`).
 - CHR 7.25.3 resets every VF whose link is `disable` about every 4 s (`VF Reset msg received from vf N` in the host's
-  `dmesg`); VFs with link are left alone.
+  `dmesg`); VFs with link are left alone. With kernel patch 0004 (T141) it resets each VF once at its start only.
 
 - **Double-VLAN mode does not help (T34, option b).** Setting `DMATXCTL.GDV` (0x04A80 bit 3; upstream ixgbe
   never sets it) on the sending PF, through BAR0 with `build/test/vf/nicreg`:
