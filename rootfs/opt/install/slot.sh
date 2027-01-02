@@ -10,7 +10,9 @@
 #   switch: if the BCM56063 is there (PCI 0000:01:00.0, vendor 14e4): /run/ports.map, and with nfx.datapath=vf
 #           all 14 VFs in /run/nfx-ports
 #   guest:  if a guest is installed on its disk (and not nfx.vm=off): its serial console shows "login:"
-#           in any case (RouterOS: "CHR Login:")
+#           in any case (RouterOS: "CHR Login:"). RouterOS prints it once: if nothing at all came in 20 s since the
+#           check began to read, the prompt may be older than that, so it sends one Enter, and again every 20 s.
+#           Never after any output (a boot menu, a question) or while console.sh is attached (T138)
 # Confirm: BootOrder = this slot, the other slot, then the rest; NFXESP's EFI/BOOT/BOOTX64.EFI = this slot's
 # image (checked against the slot's sha256); good=<this>. Failure: failed=<this> reason=..., then reboot: the
 # firmware boots BootOrder's first entry, the known-good slot. A slot booted from BootOrder (not on trial)
@@ -74,10 +76,13 @@ check() {  # check <slot>: runs in the background on a trial boot
     if switch_ok; then
       [ -z "$G" ] && { confirm $s; return; }
       why="guest login prompt not seen"
-      if [ -z "$R" ] && [ -e /run/vyos-console ]; then cat /run/vyos-console > /run/slot-guest.log 2>/dev/null & R=$!; fi
+      if [ -z "$R" ] && [ -e /run/vyos-console ]; then cat /run/vyos-console > /run/slot-guest.log 2>/dev/null & R=$!; q=$(cut -d. -f1 /proc/uptime); fi
       grep -aqi 'login:' /run/slot-guest.log 2>/dev/null && { kill $R 2>/dev/null; confirm $s; return; }
+      u=$(cut -d. -f1 /proc/uptime)
+      if [ -n "$R" ] && [ ! -s /run/slot-guest.log ] && [ $((u - q)) -ge 20 ] && ! pidof microcom > /dev/null; then
+        q=$u; log "guest console silent: sending Enter"; printf '\r' > /run/vyos-console; fi
     fi
-    sleep 5
+    [ -n "$G" ] && [ -z "$R" ] && sleep 1 || sleep 5
   done
   [ -n "$R" ] && kill $R 2>/dev/null
   g=$(val good); put "good=${g:-$(other $s)} failed=$s reason=health check: $why after $T s"

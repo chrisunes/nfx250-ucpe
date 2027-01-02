@@ -155,16 +155,20 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   $NET $FEED "$@" -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
   || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; /opt/bcm/fled.sh alm major; exit 1; }
 echo $$ > $CG/cgroup.procs
-# transparent ports whose cable is out start with their link down (the NIC comes up "on")
-[ -s /run/nfx-ports ] && while read i name stag dev vf pci mac mode; do
-  [ "$mode" = transparent ] && [ "$(cat /run/linkwatch/vf-$dev-$vf 2>/dev/null)" = down ] && /opt/vm/mon.sh "set_link p$i off" > /dev/null
-done < /run/nfx-ports
-[ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 & }
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
-# echoing pty would feed the guest's own output back to it as input.
+# echoing pty would feed the guest's own output back to it as input. First of all: QEMU drops what the guest writes while
+# nobody reads, and the health check (slot.sh) must see a login prompt that RouterOS prints only once (T138).
 i=0; PTS=""; while [ -z "$PTS" ] && [ $i -lt 50 ]; do   # QEMU may print it just after daemonizing
   PTS=$(sed -n 's|.*redirected to \(/dev/pts/[0-9]*\).*|\1|p' /run/vyos-start.log | head -1); i=$((i+1)); sleep 0.1; done
 [ -n "$PTS" ] && ln -sf $PTS /run/vyos-console && stty -F $PTS raw -echo || log "guest console pty not found"
+# transparent ports whose cable is out start with their link down (the NIC comes up "on"); one monitor call for all
+# of them, because each takes a second or more
+OFF=""; [ -s /run/nfx-ports ] && while read i name stag dev vf pci mac mode; do
+  [ "$mode" = transparent ] && [ "$(cat /run/linkwatch/vf-$dev-$vf 2>/dev/null)" = down ] && OFF="$OFF
+set_link p$i off"
+done < /run/nfx-ports
+[ -n "$OFF" ] && /opt/vm/mon.sh "${OFF#?}" > /dev/null
+[ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 & }
 echo $V > /run/vyos.dir
 log "guest $GUEST started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
 /opt/bcm/fled.sh guest   # MST on (T66)

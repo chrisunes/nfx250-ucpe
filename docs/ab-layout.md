@@ -76,7 +76,8 @@ project's own `Boot####` entries, and only by the installer and the upgrade and 
    `nfx.efi`; write `version` and `sha256`; unmount. The running slot and `NFXESP` are not touched.
 2. **Arm**: `slot.state` in `/cfg` records `good=A trying=B since=<time>`; set `BootNext` = slot B; reboot.
 3. **Health check** in the new slot (`rootfs/opt/install/slot.sh boot`, started by `init`; T92): switch up, 14 VFs ready,
-   guest serial shows its login prompt (`login:` in any case; RouterOS writes `CHR Login:`), all within 10 minutes (the box needs about 3 today: ~70 s to the underlay, ~110 s for the guest). The iTCO
+   guest serial shows its login prompt (`login:` in any case; RouterOS writes `CHR Login:`, and only once: when the console stays
+   completely silent for 20 s the check sends an Enter, never after any output or while someone is attached, T138), all within 10 minutes (the box needs about 3 today: ~70 s to the underlay, ~110 s for the guest). The iTCO
    watchdog stays armed by `watchdogd` throughout, so a hang resets the box. The time limit is
    `HEALTH_TIMEOUT` in `/cfg/health.conf` (seconds, default 600). Without the switch chip (QEMU) the switch
    and VF checks are skipped; without an installed guest (or with `nfx.vm=off`) the guest check is skipped.
