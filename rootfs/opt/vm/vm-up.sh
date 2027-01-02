@@ -10,6 +10,9 @@
 log() { echo "nfx-vm: $*" | tee -a /run/nfx.log > /run/nfx-console; echo "nfx-vm: $*"; }
 Q=${Q:-/opt/qemu}
 LD="$Q/lib/ld-musl-x86_64.so.1 --library-path $Q/lib"
+# one start at a time (T140): Admin -> 1 while the boot starts the guest made two; the second failed and had replaced the
+# monitor FIFOs of the first. The lock goes with this shell however it ends: what stays running is started with 8>&-
+exec 8> /run/vm-up.lock; flock -n 8 || { log "a guest start is already under way"; exit 0; }
 [ -e /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) 2>/dev/null && { log "VM already running"; exit 0; }
 # ALM red when the start fails, wherever that is below; it goes off when a guest runs (fled.sh, T140)
 trap '[ $? = 0 ] || /opt/bcm/fled.sh alm major guest' EXIT
@@ -154,7 +157,7 @@ unshare -m -i -u $LD $Q/bin/qemu-system-x86_64 -name vyos -machine $MACH -cpu ho
   -drive file=$DISK,if=virtio,cache=writeback,format=qcow2 $CD \
   -serial pty \
   -chardev pipe,id=mon,path=/run/vyos-mon -mon chardev=mon,mode=readline \
-  $NET $FEED "$@" -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 \
+  $NET $FEED "$@" -daemonize -pidfile /run/vyos.pid -D /run/vyos-qemu.log > /run/vyos-start.log 2>&1 8>&- \
   || { echo $$ > $CG/cgroup.procs; log "QEMU failed, see /run/vyos-start.log and /run/vyos-qemu.log"; exit 1; }
 echo $$ > $CG/cgroup.procs
 # guest serial console = a pty; /run/vyos-console points at it (console.sh, vycmd.sh). Raw, no echo: an
@@ -170,7 +173,7 @@ OFF=""; [ -s /run/nfx-ports ] && while read i name stag dev vf pci mac mode; do
 set_link p$i off"
 done < /run/nfx-ports
 [ -n "$OFF" ] && /opt/vm/mon.sh "${OFF#?}" > /dev/null
-[ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 & }
+[ -n "$FEED" ] && { setsid /opt/vm/feed.sh $(cat /run/vyos.pid) < /dev/null > /dev/null 2>&1 8>&- & }
 echo $V > /run/vyos.dir
 log "guest $GUEST started (pid $(cat /run/vyos.pid)), console: /opt/vm/console.sh (Ctrl-X detaches)"
 /opt/bcm/fled.sh guest   # MST on (T66)

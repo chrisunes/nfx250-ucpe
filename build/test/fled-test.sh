@@ -7,6 +7,8 @@
 #   3. vm-up.sh gives up before QEMU (no guest storage): ALM red, and off once the guest runs
 #   4. a switch or port fault: ALM red, and it stays red when the guest starts; "alm ok ports" takes back a port
 #      fault and nothing else
+#   5. two starts at once (the boot's and Admin -> 1, seen on the box): one QEMU, no alarm, the monitor FIFOs of the one that
+#      runs are left alone; a start that was killed does not block the next, and a running guest does not hold the lock
 # Needs: the image's busybox ($NFX_BUILD/br/target, build/buildroot.sh), unshare with user namespaces. No root.
 set -uo pipefail
 BB=$NFX_BUILD/br/target/bin/busybox
@@ -24,7 +26,10 @@ for c in tunctl ip brctl pidof; do S bin/$c 'exit 0'; done; S bin/findfs 'exit 1
 S bin/unshare 'while [ "${1#-}" != "$1" ]; do shift; done; exec "$@"'
 S opt/vf/unitmac.sh 'echo 02:00:00:00:00:01'; S opt/vm/mgmt.sh 'exit 0'; S opt/vm/mon.sh 'exit 0'; S opt/bcm/pled.sh 'exit 0'
 # "QEMU" (started through the bundled musl loader): fails while /run/qemu-broken exists
-S q/lib/ld-musl-x86_64.so.1 '[ -e /run/qemu-broken ] && { echo "qemu: injected fault"; exit 1; }
+S q/lib/ld-musl-x86_64.so.1 'case "$*" in *-pidfile*) ;; *) exit 0;; esac
+echo x >> /run/qemu-count; [ -e /run/qemu-fifo ] || ls -i /run/vyos-mon.in > /run/qemu-fifo; [ -e /run/qemu-slow ] && sleep 2; [ -e /run/qemu-hang ] && exec sleep 600
+[ -s /run/vyos.pid ] && kill -0 $(cat /run/vyos.pid) && { echo "cannot create PID file"; exit 1; }
+[ -e /run/qemu-broken ] && { echo "qemu: injected fault"; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = -pidfile ] && p=$2; shift; done
 setsid sleep 600 > /dev/null 2>&1 < /dev/null & echo $! > $p; echo "char device redirected to /dev/pts/99 (label serial0)"'
 # the switch chain: what runs after the switch and the ports are set up
@@ -60,4 +65,12 @@ boot; run "/opt/bcm/fled.sh alm major ports; $die; $up"; want "ports fail, guest
 run "/opt/bcm/fled.sh alm ok ports"; want "  ports set up again" off green
 umount "$R/vm"; : > "$R/run/reg-0xfc800088"; boot;  want "no guest storage at boot" red off
 mount --bind "$R/vm" "$R/vm"; run "$up";             want "  storage there, the guest starts" off green
+is() { if [ "$2" = "$3" ]; then echo "  $1: ok"; else echo "  $1: WRONG, got '$2', want '$3'"; fail=1; fi; }
+boot; run "$die"; rm -f "$R"/run/qemu-{count,fifo}; : > "$R/run/qemu-slow"; run "$up & sleep 1; $up; echo loser=\$?; wait"
+want "two starts at once" off green; is "QEMU started" "$(wc -l < "$R/run/qemu-count")" 1
+is "monitor FIFO is still the running guest's" "$(chroot "$R" /bin/ls -i /run/vyos-mon.in)" "$(cat "$R/run/qemu-fifo")"
+is "the second one says so and returns 0" "$(grep -c -e 'already under way' -e 'loser=0' "$W/out")" 2
+run 'flock -n /run/vm-up.lock true; echo rc=$?'; is "lock free while the guest runs" "$(cat "$W/out")" rc=0
+run "$die"; : > "$R/run/qemu-hang"; run "$up & sleep 3; kill -9 \$!"; rm "$R/run/qemu-hang"; run "$up"
+want "after a start that was killed" off green
 [ $fail = 0 ] && echo PASS || { echo "last output: $(tail -3 "$W/out")"; echo FAIL; exit 1; }
